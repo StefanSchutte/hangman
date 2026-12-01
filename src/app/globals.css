@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+/* Ink-on-paper theme (light) and chalkboard (dark). Status colours are always
+   paired with a shape or text cue so colour is never the only signal. */
+:root {
+  --paper: #f6f1e7;
+  --card: #fffbf3;
+  --ink: #1f1b16;
+  --muted: #6b6256;
+  --line: #d9cfbe;
+  --accent: #b4410c;
+  --accent-ink: #ffffff;
+  --good: #166534;
+  --good-soft: #dcfce7;
+  --bad: #b91c1c;
+  --bad-soft: #fee2e2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14181d;
+    --card: #1b2027;
+    --ink: #ece6da;
+    --muted: #9aa3ad;
+    --line: #2f3742;
+    --accent: #fb923c;
+    --accent-ink: #1b1208;
+    --good: #4ade80;
+    --good-soft: #12321f;
+    --bad: #f87171;
+    --bad-soft: #3a1717;
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-fraunces);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Gallows strokes draw themselves in. */
+/* Gap (2) longer than the path (1) so the dash never repeats; hidden parts also go fully
+   transparent, otherwise round line caps leave a dot where the zero-length dash sits. */
+.draw {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 450ms ease-out,
+    opacity 0s linear 450ms;
+}
+.draw[data-on="true"] {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition:
+    stroke-dashoffset 450ms ease-out,
+    opacity 0s;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.animate-pop {
+  animation: pop 260ms ease-out;
+}
+
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+.animate-shake {
+  animation: shake 320ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .draw {
+    transition: none;
+  }
+  .animate-pop,
+  .animate-shake {
+    animation: none;
+  }
+}

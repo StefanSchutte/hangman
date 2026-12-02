@@ -6,11 +6,14 @@ const QWERTY = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 
 export function Keyboard({
   guessed,
+  pending = [],
   masked,
   disabled,
   onGuess,
 }: {
   guessed: readonly string[];
+  /** Letters sent to the server and awaiting confirmation. */
+  pending?: readonly string[];
   /** The masked word; revealed letters tell us which guesses were hits. */
   masked: readonly (string | null)[];
   disabled: boolean;
@@ -46,14 +49,17 @@ export function Keyboard({
             const used = guessed.includes(letter);
             const hit = used && inWord.has(letter);
             const miss = used && !hit;
+            const waiting = !used && pending.includes(letter);
             return (
               <button
                 key={letter}
                 type="button"
                 onClick={() => onGuess(letter)}
-                disabled={disabled || used}
-                aria-label={`${letter}${hit ? ", in the word" : miss ? ", not in the word" : ""}`}
+                disabled={disabled || used || waiting}
+                aria-busy={waiting || undefined}
+                aria-label={`${letter}${hit ? ", in the word" : miss ? ", not in the word" : waiting ? ", checking" : ""}`}
                 className={[
+                  waiting ? "animate-pulse" : "",
                   "relative h-12 min-w-0 max-w-12 flex-1 rounded-lg text-lg font-semibold transition-[transform,background-color]",
                   "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-14 sm:text-xl",
                   hit

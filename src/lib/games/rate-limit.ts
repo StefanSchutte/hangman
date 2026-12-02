@@ -22,6 +22,10 @@ export const RATE_RULES = {
   createPerIp: { max: 60, windowSeconds: 60 },
   /** Guesses, solves and hints per player. */
   movePerPlayer: { max: 180, windowSeconds: 60 },
+  /** Hints and explanations per player (they may call an AI). */
+  aiPerPlayer: { max: 20, windowSeconds: 60 },
+  /** Duel links created per IP. */
+  duelPerIp: { max: 20, windowSeconds: 60 },
 } satisfies Record<string, RateRule>;
 
 /**

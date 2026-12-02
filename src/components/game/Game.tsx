@@ -1,26 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { DIFFICULTY_CONFIG, type ScoreBreakdown } from "@/lib/engine";
-import type { GameResult, GameSettings } from "@/lib/games/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DIFFICULTY_CONFIG } from "@/lib/engine";
+import { MODE_INFO } from "@/lib/games/modes";
+import type { GameDTO, StartRequest } from "@/lib/games/types";
+import { DEFAULT_SETTINGS } from "@/lib/settings";
+import { playCue, vibrate } from "@/lib/sound";
 import { useGame } from "@/hooks/useGame";
+import { useSettings } from "@/hooks/useSettings";
+import { GearIcon } from "@/components/icons";
+import { Countdown } from "./Countdown";
 import { Gallows } from "./Gallows";
+import { HintList } from "./HintList";
 import { Keyboard } from "./Keyboard";
-import { WordDefinition } from "./WordDefinition";
+import { ResultCard } from "./ResultCard";
 import { WordDisplay } from "./WordDisplay";
 
-export function Game({ settings }: { settings: GameSettings }) {
-  const g = useGame(settings);
-  const cfg = DIFFICULTY_CONFIG[settings.difficulty];
+export function Game({ request }: { request: StartRequest }) {
+  const g = useGame(request);
+  const prefs = useSettings() ?? DEFAULT_SETTINGS;
 
   const [solveText, setSolveText] = useState("");
   const [showSolve, setShowSolve] = useState(false);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const playedSeq = useRef(0);
 
-  const view = g.game?.view;
+  const game = g.game;
+  const view = game?.view;
   const over = view !== undefined && view.status !== "playing";
-  const gameId = g.game?.id;
+  const gameId = game?.id;
 
   // Positions the player never found, highlighted after a loss.
   const missed = useMemo(() => {
@@ -42,25 +51,46 @@ export function Game({ settings }: { settings: GameSettings }) {
     setShowSolve(false);
   }
 
-  // Light haptic feedback on a miss (Android browsers; ignored elsewhere).
+  // Sound and haptics follow the player's settings.
+  const { sound, haptics } = prefs;
   useEffect(() => {
-    if (g.missTick > 0) navigator.vibrate?.(40);
-  }, [g.missTick]);
+    // Each event plays once, even if the settings change afterwards.
+    if (!g.event || playedSeq.current === g.event.seq) return;
+    playedSeq.current = g.event.seq;
+    if (sound) playCue(g.event.type);
+    if (haptics) vibrate(g.event.type);
+  }, [g.event, sound, haptics]);
+  const tick = useCallback(() => {
+    if (sound) playCue("tick");
+  }, [sound]);
+
+  const shakeKey = g.event?.type === "miss" || g.event?.type === "lose" ? g.event.seq : 0;
+  // Errors that "try again" can't fix get their own screen.
+  const fatal =
+    !view &&
+    (g.error?.code === "invalid_duel" ||
+      g.error?.code === "already_played" ||
+      (g.error?.code === "unavailable" && (request.mode === "daily" || request.mode === "duel")));
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 sm:px-6">
       <header className="flex items-center justify-between gap-2 py-1">
-        <Link href="/" className="font-display text-lg font-semibold sm:text-xl">
+        <Link href="/" className="whitespace-nowrap font-display text-lg font-semibold sm:text-xl">
           Lexicon <span className="text-accent">Gallows</span>
         </Link>
         <div className="flex items-center gap-2 text-sm">
-          {settings.source !== "curated" && (
-            <span className="hidden rounded-full px-3 py-1 text-muted ring-1 ring-line sm:inline">
-              {settings.source === "live" ? "Live words" : "Mixed words"}
-            </span>
+          {game && <ModeBadge game={game} />}
+          {g.deadline !== null && !over && (
+            <Countdown deadline={g.deadline} onExpire={g.refresh} onTick={tick} />
           )}
-          <span className="rounded-full bg-card px-3 py-1 ring-1 ring-line">{cfg.label}</span>
           {view && <Lives left={view.livesLeft} max={view.maxLives} />}
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            className="rounded-full p-1.5 text-muted hover:text-ink focus-visible:outline-3 focus-visible:outline-accent"
+          >
+            <GearIcon />
+          </Link>
         </div>
       </header>
 
@@ -68,22 +98,24 @@ export function Game({ settings }: { settings: GameSettings }) {
         {g.announcement}
       </p>
 
-      {g.error && (
+      {g.error && !fatal && (
         <p
           role="alert"
           className="mx-auto mt-2 w-full max-w-md rounded-xl bg-bad-soft px-4 py-2 text-center text-sm text-bad ring-1 ring-bad"
         >
-          {g.error}
+          {g.error.message}
         </p>
       )}
 
-      {!view ? (
+      {fatal ? (
+        <CantPlay code={g.error!.code} message={g.error!.message} />
+      ) : !view ? (
         <GameSkeleton failed={!g.busy && g.error !== null} onRetry={g.next} />
       ) : (
         <main className="grid flex-1 grid-rows-[minmax(0,1fr)_auto] gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:grid-rows-1 md:items-center md:gap-10">
           <div
-            key={g.missTick}
-            className={`mx-auto h-full min-h-32 w-full max-w-72 md:h-[60vh] md:max-h-[28rem] md:max-w-sm ${g.missTick ? "animate-shake" : ""}`}
+            key={shakeKey}
+            className={`mx-auto h-full max-h-[34svh] min-h-32 w-full max-w-72 md:h-[60vh] md:max-h-[28rem] md:max-w-sm ${shakeKey ? "animate-shake" : ""}`}
           >
             <Gallows
               lost={view.maxLives - view.livesLeft}
@@ -93,10 +125,21 @@ export function Game({ settings }: { settings: GameSettings }) {
           </div>
 
           <div className="flex flex-col items-center gap-5 md:gap-8">
+            {game?.duel && (game.duel.from || game.duel.clue) && (
+              <p className="max-w-md text-center text-sm">
+                {game.duel.from && (
+                  <span className="text-muted">
+                    From <strong className="text-ink">{game.duel.from}</strong>
+                    {game.duel.clue ? ": " : ""}
+                  </span>
+                )}
+                {game.duel.clue && <q className="italic">{game.duel.clue}</q>}
+              </p>
+            )}
             <div className="flex min-h-6 flex-wrap items-center justify-center gap-2 text-sm text-muted">
-              {g.game?.category ? (
+              {game?.category ? (
                 <span>
-                  Category: <strong className="text-ink">{g.game.category}</strong>
+                  Category: <strong className="text-ink">{game.category}</strong>
                 </span>
               ) : (
                 <span>{view.masked.filter((c) => c !== " ").length} letters</span>
@@ -113,14 +156,10 @@ export function Game({ settings }: { settings: GameSettings }) {
 
             <WordDisplay masked={view.masked} status={view.status} revealedByLoss={missed} />
 
-            {over && g.game?.result ? (
-              <ResultCard
-                won={view.status === "won"}
-                result={g.game.result}
-                onNext={g.next}
-                loading={g.busy}
-                nextRef={nextRef}
-              />
+            {!over && game && <HintList hints={game.hints} />}
+
+            {over && game ? (
+              <ResultCard game={game} onNext={g.next} loading={g.busy} nextRef={nextRef} />
             ) : (
               <>
                 <Keyboard
@@ -129,16 +168,19 @@ export function Game({ settings }: { settings: GameSettings }) {
                   masked={view.masked}
                   disabled={over}
                   onGuess={g.guess}
+                  layout={prefs.keyboard}
                 />
                 <div className="flex w-full flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
                     onClick={g.hint}
-                    className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent"
+                    disabled={g.hinting}
+                    aria-busy={g.hinting}
+                    className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent disabled:opacity-70"
                   >
-                    Hint
+                    {g.hinting ? "Thinking…" : "Hint"}
                     <span className="ml-1 text-muted">
-                      ({Math.max(0, (g.game?.freeHints ?? 0) - view.hintsUsed)} free)
+                      ({Math.max(0, (game?.freeHints ?? 0) - view.hintsUsed)} free)
                     </span>
                   </button>
                   {showSolve ? (
@@ -191,6 +233,46 @@ export function Game({ settings }: { settings: GameSettings }) {
   );
 }
 
+function ModeBadge({ game }: { game: GameDTO }) {
+  const { settings, daily, survival } = game;
+  const level = DIFFICULTY_CONFIG[settings.difficulty].label;
+  // The level is dropped on phones when the mode already says enough, to keep one line.
+  const [main, extra] = daily
+    ? [`Daily #${daily.number}`, null]
+    : survival
+      ? [`🔥 ${survival.streak}`, level]
+      : settings.mode === "classic"
+        ? [level, null]
+        : [MODE_INFO[settings.mode].label, level];
+  const label = (
+    <>
+      {main}
+      {extra && <span className="hidden sm:inline"> · {extra}</span>}
+    </>
+  );
+  return (
+    <>
+      {settings.mode === "classic" && settings.source !== "curated" && (
+        <span className="hidden rounded-full px-3 py-1 text-muted ring-1 ring-line sm:inline">
+          {settings.source === "live" ? "Live words" : "Mixed words"}
+        </span>
+      )}
+      <span
+        className="whitespace-nowrap rounded-full bg-card px-3 py-1 ring-1 ring-line"
+        aria-label={
+          survival
+            ? `Survival streak ${survival.streak}, ${level}`
+            : extra
+              ? `${main}, ${extra}`
+              : undefined
+        }
+      >
+        {label}
+      </span>
+    </>
+  );
+}
+
 function GameSkeleton({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
   if (failed) {
     return (
@@ -214,6 +296,35 @@ function GameSkeleton({ failed, onRetry }: { failed: boolean; onRetry: () => voi
   );
 }
 
+const CANT_PLAY: Record<string, { title: string; hint: string }> = {
+  invalid_duel: { title: "Duel not found", hint: "Links last 30 days and must be copied in full." },
+  already_played: { title: "Already played", hint: "Each duel link can be played once." },
+  unavailable: { title: "Not available", hint: "Classic, Timed and Survival still work." },
+};
+
+function CantPlay({ code, message }: { code: string; message: string }) {
+  const copy = CANT_PLAY[code] ?? CANT_PLAY.unavailable!;
+  return (
+    <main className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+      <h1 className="font-display text-3xl font-semibold">{copy.title}</h1>
+      <p className="max-w-sm text-muted">
+        {message}. {copy.hint}
+      </p>
+      <div className="flex gap-2">
+        <Link
+          href="/duel"
+          className="rounded-full bg-accent px-5 py-2.5 font-semibold text-accent-ink"
+        >
+          Create a duel
+        </Link>
+        <Link href="/play" className="rounded-full px-5 py-2.5 font-medium ring-1 ring-line">
+          Play classic
+        </Link>
+      </div>
+    </main>
+  );
+}
+
 function Lives({ left, max }: { left: number; max: number }) {
   return (
     <span
@@ -229,78 +340,5 @@ function Lives({ left, max }: { left: number; max: number }) {
         />
       ))}
     </span>
-  );
-}
-
-const SOURCE_LABEL: Record<string, string> = {
-  curated: "CEFR word bank",
-  datamuse: "Datamuse (live)",
-  wordnik: "Wordnik (live)",
-};
-
-function ResultCard({
-  won,
-  result,
-  onNext,
-  loading,
-  nextRef,
-}: {
-  won: boolean;
-  result: GameResult;
-  onNext: () => void;
-  loading: boolean;
-  nextRef: React.RefObject<HTMLButtonElement | null>;
-}) {
-  const s: ScoreBreakdown = result.score;
-  return (
-    <section
-      className={`animate-pop w-full max-w-md rounded-2xl p-5 text-center ring-1 ${won ? "bg-good-soft ring-good" : "bg-bad-soft ring-bad"}`}
-      aria-labelledby="result-title"
-    >
-      <h2 id="result-title" className="font-display text-2xl font-semibold">
-        {won ? "Solved!" : "Hanged."} <span className="sr-only">The word was {result.word}.</span>
-      </h2>
-      {won ? (
-        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-left text-sm">
-          <dt className="text-muted">Base</dt>
-          <dd className="text-right font-mono">{s.base}</dd>
-          <dt className="text-muted">Lives bonus</dt>
-          <dd className="text-right font-mono">+{s.livesBonus}</dd>
-          <dt className="text-muted">Speed bonus</dt>
-          <dd className="text-right font-mono">+{s.speedBonus}</dd>
-          {s.hintPenalty > 0 && (
-            <>
-              <dt className="text-muted">Hints</dt>
-              <dd className="text-right font-mono">-{s.hintPenalty}</dd>
-            </>
-          )}
-          <dt className="border-t border-line pt-1 font-semibold">Score</dt>
-          <dd className="border-t border-line pt-1 text-right font-mono font-semibold">
-            {s.total}
-          </dd>
-        </dl>
-      ) : (
-        <p className="mt-2 text-sm">Better luck with the next one.</p>
-      )}
-      <WordDefinition word={result.word} />
-      <p className="mt-3 text-xs text-muted">
-        {[
-          result.cefr && `CEFR ${result.cefr}`,
-          SOURCE_LABEL[result.wordSource ?? ""] ?? result.wordSource,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-      <button
-        ref={nextRef}
-        type="button"
-        onClick={onNext}
-        disabled={loading}
-        aria-busy={loading}
-        className="mt-4 w-full rounded-full bg-accent px-5 py-3 font-semibold text-accent-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-70"
-      >
-        {loading ? "Finding a word…" : "Next word"}
-      </button>
-    </section>
   );
 }

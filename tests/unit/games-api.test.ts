@@ -1,13 +1,15 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it } from "vitest";
+import { POST as createDuel } from "@/app/api/duels/route";
 import { POST as startGame } from "@/app/api/games/route";
 import { GET as getGame } from "@/app/api/games/[id]/route";
+import { POST as explain } from "@/app/api/games/[id]/explain/route";
 import { POST as guess } from "@/app/api/games/[id]/guess/route";
 import { POST as hint } from "@/app/api/games/[id]/hint/route";
 import { POST as solve } from "@/app/api/games/[id]/solve/route";
 import { PLAYER_COOKIE, checkWriteRequest } from "@/lib/games/http";
 import { getGameRuntime } from "@/lib/games/server";
-import type { GameDTO, MoveResponse } from "@/lib/games/types";
+import type { DuelCreated, GameDTO, MoveResponse } from "@/lib/games/types";
 
 const BASE = "http://localhost:3000";
 
@@ -182,5 +184,106 @@ describe("Games API", () => {
     expect((await startGame(raw)).status).toBe(400);
     const big = await startGame(request("/api/games", { body: { pad: "x".repeat(3000) } }));
     expect(big.status).toBe(400);
+  });
+
+  it("treats a body without a mode as classic, and validates each mode's fields", async () => {
+    const { body } = await start({ difficulty: "hard" });
+    expect(body.settings).toMatchObject({ mode: "classic", difficulty: "hard" });
+    for (const bad of [
+      { mode: "arcade" },
+      { mode: "timed" },
+      { mode: "survival", continueFrom: "not-a-uuid" },
+      { mode: "duel" },
+    ]) {
+      const res = await startGame(request("/api/games", { body: bad }));
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
+  it("timed games report the clock", async () => {
+    const { body } = await start({ mode: "timed", difficulty: "expert" });
+    expect(body.view.timeLeftMs).toBeGreaterThan(119_000);
+  });
+
+  it("daily starts are idempotent per player", async () => {
+    const first = await start({ mode: "daily" });
+    expect(first.body.daily?.number).toBeGreaterThan(0);
+    const again = await start({ mode: "daily" }, first.pid);
+    expect(again.body.id).toBe(first.body.id);
+    const someoneElse = await start({ mode: "daily" });
+    expect(someoneElse.body.id).not.toBe(first.body.id);
+    expect(await secretWord(someoneElse.body.id)).toBe(await secretWord(first.body.id));
+  });
+
+  it("survival continues only from a won game", async () => {
+    const { pid, body } = await start({ mode: "survival" });
+    const early = await startGame(
+      request("/api/games", { body: { mode: "survival", continueFrom: body.id }, cookie: pid }),
+    );
+    expect(early.status).toBe(400);
+    const word = await secretWord(body.id);
+    await solve(
+      request(`/api/games/${body.id}/solve`, { body: { attempt: word }, cookie: pid }),
+      ctx(body.id),
+    );
+    const next = await start({ mode: "survival", continueFrom: body.id }, pid);
+    expect(next.res.status).toBe(201);
+    expect(next.body.survival).toMatchObject({ streak: 1, over: false });
+  });
+
+  it("creates duel links that hide the word and can be played", async () => {
+    const res = await createDuel(
+      request("/api/duels", { body: { word: "Lighthouse", clue: "Ships love it", from: "Ana" } }),
+    );
+    expect(res.status).toBe(201);
+    const duel = (await res.json()) as DuelCreated;
+    expect(duel.word).toBe("LIGHTHOUSE");
+    expect(duel.path).toBe(`/duel/${duel.token}`);
+    expect(duel.token.toUpperCase()).not.toContain("LIGHTHOUSE");
+
+    const game = await start({ mode: "duel", token: duel.token });
+    expect(game.body.duel).toEqual({ clue: "Ships love it", from: "Ana" });
+    expect(game.body.view.masked).toHaveLength(10);
+    expect(await secretWord(game.body.id)).toBe("LIGHTHOUSE");
+
+    const forged = await startGame(
+      request("/api/games", { body: { mode: "duel", token: "x".repeat(80) } }),
+    );
+    expect(forged.status).toBe(400);
+    expect((await forged.json()).error.code).toBe("invalid_duel");
+  });
+
+  it("validates and rate-limits duel creation", async () => {
+    const bad = await createDuel(request("/api/duels", { body: { word: "no" } }));
+    expect(bad.status).toBe(400);
+    const cross = await createDuel(
+      request("/api/duels", { body: { word: "apple" }, headers: { origin: "https://evil.test" } }),
+    );
+    expect(cross.status).toBe(403);
+    let last: Response | null = null;
+    for (let i = 0; i < 21; i++) {
+      last = await createDuel(
+        request("/api/duels", { body: { word: "apple" }, ip: "198.51.100.7" }),
+      );
+    }
+    expect(last!.status).toBe(429);
+  });
+
+  it("refuses to explain the word mid-game or to another player", async () => {
+    const { pid, body } = await start();
+    const early = await explain(
+      request(`/api/games/${body.id}/explain`, { body: {}, cookie: pid }),
+      ctx(body.id),
+    );
+    expect(early.status).toBe(400);
+    expect(JSON.stringify(await early.json()).toUpperCase()).not.toContain(
+      await secretWord(body.id),
+    );
+    const other = await start();
+    const stranger = await explain(
+      request(`/api/games/${body.id}/explain`, { body: {}, cookie: other.pid }),
+      ctx(body.id),
+    );
+    expect(stranger.status).toBe(404);
   });
 });

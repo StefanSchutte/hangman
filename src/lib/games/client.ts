@@ -1,10 +1,13 @@
 import type {
   ApiErrorBody,
   ApiErrorCode,
+  DuelCreated,
+  DuelRequest,
+  ExplainResponse,
   GameDTO,
-  GameSettings,
   HintResponse,
   MoveResponse,
+  StartRequest,
 } from "./types";
 
 export class ApiError extends Error {
@@ -48,11 +51,17 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 /** Typed client for the game REST API. */
 export const gamesApi = {
-  start: (settings: GameSettings) => call<GameDTO>("/api/games", settings),
+  start: (request: StartRequest) => call<GameDTO>("/api/games", request),
   get: (id: string) => call<GameDTO>(`/api/games/${encodeURIComponent(id)}`),
   guess: (id: string, letter: string) =>
     call<MoveResponse>(`/api/games/${encodeURIComponent(id)}/guess`, { letter }),
   solve: (id: string, attempt: string) =>
     call<MoveResponse>(`/api/games/${encodeURIComponent(id)}/solve`, { attempt }),
   hint: (id: string) => call<HintResponse>(`/api/games/${encodeURIComponent(id)}/hint`, {}),
+  explain: (id: string) =>
+    call<ExplainResponse>(`/api/games/${encodeURIComponent(id)}/explain`, {}),
+};
+
+export const duelsApi = {
+  create: (duel: DuelRequest) => call<DuelCreated>("/api/duels", duel),
 };

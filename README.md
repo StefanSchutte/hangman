@@ -4,11 +4,26 @@ A modern, mobile-first Hangman built to production standards: a cheat-proof, ser
 game API, a pure and fully tested game engine, a graded word bank built from open linguistic data,
 resilient live word sources, an accessible UI, and CI on every push.
 
-> Status: **phases 1–4 done** (scaffold, engine, UI, word system, server-authoritative games). See [Roadmap](#roadmap).
+> Status: **phases 1–6 done** (scaffold, engine, UI, word system, server-authoritative games,
+> settings and game modes, AI hints). See [Roadmap](#roadmap).
 
 ## Features (today)
 
 - **Cheat-proof**: the word, timing and score live on the server; the browser only sees masked letters
+- **Five modes**:
+  - **Classic**: your level, category and word source
+  - **Timed**: a server-enforced clock per word (75–120 s by level); late moves don't count
+  - **Survival**: words get harder with every win (Easy → Expert); one loss ends the run
+  - **Daily**: one word for everyone each UTC day, one attempt, spoiler-free emoji share
+  - **Duel**: pick a word for a friend; it travels AES-256-GCM-encrypted inside the link
+- **Settings page**: difficulty, word source, category, theme (device/paper/chalkboard),
+  keyboard layout (QWERTY or A–Z), reduce motion, sound effects, vibration. Saved locally and
+  applied before first paint, so there is no theme flash
+- **AI hints that escalate**: category, then an AI-written clue, then an example sentence with
+  the word blanked out, then letters. Gemini (free tier) with Groq as fallback and the
+  dictionary when no AI is available. Answers are cached per word, so each word costs at most
+  one AI call, and hints are filtered so they can never spell out the word
+- **"Teach me this word"** after each round: a short AI explanation for learners
 - Four difficulty levels (Easy → Expert) with different lives, scoring and hint rules
 - ~8,400-word bank graded by CEFR level (A1–C2) and real-world frequency, in 16 categories
 - Optional **live words** from Datamuse (and Wordnik with a key), graded with the same model
@@ -33,14 +48,25 @@ src/
     fallback-provider.ts  Chain with per-provider circuit breaker + timeout
     definitions.ts  Free Dictionary → Datamuse fallback, Zod-validated
     safety.ts       Shape rules + profanity/sensitive-word filter
+  lib/ai/
+    providers.ts    Gemini + Groq adapters (plain REST) and a dictionary stand-in
+    prompt.ts       Shared prompt, JSON extraction, maskTarget() so hints never leak the word
+    service.ts      Fallback chain with breakers and timeouts, per-word cache (Redis),
+                    single-flight, shared daily AI budget
   lib/resilience/   CircuitBreaker, withTimeout
   lib/games/
-    service.ts      GameService: start/guess/solve/hint, ownership, toDTO() (the only output)
-    store.ts        GameStore: Redis (Lua compare-and-set) or in-memory; mutateGame() retries
+    service.ts      GameService: start (all modes)/guess/solve/hint, ownership, toDTO()
+    modes.ts        Mode rules: time limits, survival ramp, daily numbering
+    secrets.ts      Daily word (HMAC of the date) and duel links (AES-256-GCM)
+    share.ts        Spoiler-free emoji result text
+    store.ts        GameStore: Redis (Lua compare-and-set) or in-memory; mutateGame() retries;
+                    claimRef() (SET NX) for one-daily-per-player and unforkable survival runs
     rate-limit.ts   Sliding-window limits (Upstash in production)
     http.ts         Player cookie, CSRF/origin check, Zod body parsing, error mapping
     client.ts       Typed fetch client used by the useGame hook
-  app/api/games/    REST route handlers (thin wrappers over GameService)
+  app/api/          REST route handlers (thin wrappers over GameService)
+  lib/settings.ts   Settings schema (per-field fallbacks) + pre-paint boot script
+  hooks/            useGame (moves queue, timers, feedback events), useSettings (localStorage)
   data/word-bank.json   Generated, committed word bank
   app/actions.ts    Server action: defineWord (cached dictionary lookup)
 scripts/build-word-bank.ts   Rebuilds the bank from open data
@@ -66,15 +92,28 @@ Why a committed dataset instead of a database or a live API per round: see
 
 All endpoints use an anonymous `hm_pid` HttpOnly cookie, accept and return JSON, and are
 rate-limited. A game is only visible to the player who started it. See
-[ADR 0002](docs/adr/0002-server-authoritative-games.md).
+[ADR 0002](docs/adr/0002-server-authoritative-games.md) and, for the modes,
+[ADR 0003](docs/adr/0003-game-modes.md). AI hints: [ADR 0004](docs/adr/0004-ai-hints.md).
 
-| Method & path               | Body                                 | Returns             |
-| --------------------------- | ------------------------------------ | ------------------- |
-| `POST /api/games`           | `{ difficulty, category?, source? }` | `GameDTO` (201)     |
-| `GET /api/games/:id`        | –                                    | `GameDTO`           |
-| `POST /api/games/:id/guess` | `{ letter }`                         | `{ game, outcome }` |
-| `POST /api/games/:id/solve` | `{ attempt }` (wrong costs 2 lives)  | `{ game, outcome }` |
-| `POST /api/games/:id/hint`  | `{}` (category first, then a letter) | `{ game, hint }`    |
+| Method & path                 | Body                                    | Returns             |
+| ----------------------------- | --------------------------------------- | ------------------- |
+| `POST /api/games`             | `{ mode, ... }` (see below)             | `GameDTO` (201)     |
+| `GET /api/games/:id`          | –                                       | `GameDTO`           |
+| `POST /api/games/:id/guess`   | `{ letter }`                            | `{ game, outcome }` |
+| `POST /api/games/:id/solve`   | `{ attempt }` (wrong costs 2 lives)     | `{ game, outcome }` |
+| `POST /api/games/:id/hint`    | `{}` (category, clue, example, letters) | `{ game, hint }`    |
+| `POST /api/games/:id/explain` | `{}` (only once the round is over)      | `{ help }`          |
+| `POST /api/duels`             | `{ word, difficulty?, clue?, from? }`   | `{ token, path }`   |
+
+Start bodies by mode (a body without `mode` is `classic`):
+
+| Mode       | Body                                       | Notes                               |
+| ---------- | ------------------------------------------ | ----------------------------------- |
+| `classic`  | `{ mode, difficulty, category?, source? }` |                                     |
+| `timed`    | same as classic                            | `view.timeLeftMs` counts down       |
+| `survival` | `{ mode, source?, continueFrom? }`         | continue only from a won game, once |
+| `daily`    | `{ mode }`                                 | idempotent: resumes today's game    |
+| `duel`     | `{ mode, token }`                          | idempotent per player and link      |
 
 `GameDTO.view.word` and `GameDTO.result` stay `null` until the game is won or lost.
 Errors are `{ error: { code, message } }` with 400/403/404/409/429 (+ `Retry-After`)/503.
@@ -96,6 +135,11 @@ app uses an in-memory store.
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Game storage + rate limits (production)        |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN`               | Same, as named by Vercel's Upstash integration |
 | `WORDNIK_API_KEY`                                     | Adds Wordnik to the live word-source chain     |
+| `GAME_SECRET`                                         | Keys the daily word and duel links (32+ chars) |
+| `GEMINI_API_KEY`                                      | AI hints via Google AI Studio (free tier)      |
+| `GROQ_API_KEY`                                        | Fallback AI provider (free tier)               |
+| `GEMINI_MODEL` / `GROQ_MODEL`                         | Override the default models                    |
+| `AI_DAILY_BUDGET`                                     | New AI generations per day (default 200)       |
 
 | Script                  | What it does                                           |
 | ----------------------- | ------------------------------------------------------ |
@@ -115,8 +159,8 @@ app uses an in-memory store.
    fallback, definitions
 4. ✅ Server-authoritative games: REST API, Redis/in-memory store with compare-and-set,
    rate limits, CSRF checks, security headers
-5. Settings page and modes: Daily Challenge, Survival, Timed, Duel link
-6. AI hints (Gemini free tier, Groq fallback) cached per word
+5. ✅ Settings page and modes: Daily Challenge, Survival, Timed, Duel link
+6. ✅ AI hints (Gemini free tier, Groq fallback, dictionary stand-in) cached per word
 7. Accounts (Auth.js, Neon Postgres), stats, XP, leaderboards
 8. PWA, Lighthouse/a11y audit, Playwright e2e, docs
 

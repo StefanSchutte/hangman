@@ -44,6 +44,8 @@ export function clientIp(req: NextRequest): string {
 
 const STATUS: Record<ApiErrorCode, number> = {
   bad_request: 400,
+  invalid_duel: 400,
+  already_played: 409,
   forbidden: 403,
   not_found: 404,
   conflict: 409,
@@ -115,8 +117,7 @@ export async function enforceLimits(
 
 /** Maps domain errors to HTTP; anything unexpected is logged and hidden. */
 export function handleError(err: unknown): NextResponse {
-  if (err instanceof GameError && err.code === "not_found")
-    return apiError("not_found", err.message);
+  if (err instanceof GameError) return apiError(err.code, err.message);
   if (err instanceof ConflictError) return apiError("conflict", "Too many simultaneous moves");
   console.error("[api] unexpected error", err);
   return apiError("unavailable", "Something went wrong. Please try again.");

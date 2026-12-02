@@ -18,7 +18,7 @@ function game(id: string, version = 1): StoredGame {
     id,
     playerId: "p1",
     version,
-    settings: { difficulty: "easy", source: "curated" },
+    settings: { mode: "classic", difficulty: "easy", source: "curated" },
     entry: { word: "apple", difficulty: "easy", category: "food" },
     state: createGame("apple", "easy", { now: 0 }),
     revealedCategory: false,
@@ -32,7 +32,8 @@ class FakeRedis implements RedisLike {
   async get<T>(key: string) {
     return (this.data.get(key) ?? null) as T | null;
   }
-  async set(key: string, value: string, opts: { ex: number }) {
+  async set(key: string, value: string, opts: { ex: number; nx?: true }) {
+    if (opts.nx && this.data.has(key)) return null;
     this.data.set(key, value);
     this.ttl.set(key, opts.ex);
     return "OK";
@@ -104,6 +105,31 @@ describe.each(stores)("%s", (_name, make) => {
     expect(recent[0]).toBe("w50");
     expect(recent.filter((w) => w === "w50")).toHaveLength(1);
     expect(await store.recentWords("nobody")).toEqual([]);
+  });
+
+  it("claims a pointer once; later claims get the first value", async () => {
+    const store = make();
+    expect(await store.getRef("daily:p1")).toBeNull();
+    const [a, b] = await Promise.all([
+      store.claimRef("daily:p1", "g1"),
+      store.claimRef("daily:p1", "g2"),
+    ]);
+    expect(a).toBe("g1");
+    expect(b).toBe("g1");
+    expect(await store.getRef("daily:p1")).toBe("g1");
+  });
+
+  it("lets a pointer outlive the default TTL when asked", async () => {
+    let t = 0;
+    const store = new MemoryGameStore({ ttlSeconds: 10, now: () => t });
+    await store.claimRef("short", "a");
+    await store.claimRef("long", "b", 100);
+    t = 50_000;
+    expect(await store.getRef("short")).toBeNull();
+    expect(await store.getRef("long")).toBe("b");
+    const redis = new FakeRedis();
+    await new RedisGameStore(redis, 10, "t").claimRef("k", "v", 100);
+    expect(redis.ttl.get("t:ref:k")).toBe(100);
   });
 });
 

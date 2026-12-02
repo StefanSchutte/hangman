@@ -12,6 +12,7 @@ import {
   solve,
   takeHint,
   toPublicView,
+  expireIfDue,
   type GameState,
 } from "@/lib/engine";
 
@@ -144,5 +145,33 @@ describe("isDifficulty", () => {
     expect(isDifficulty("hard")).toBe(true);
     expect(isDifficulty("insane")).toBe(false);
     expect(isDifficulty(3)).toBe(false);
+  });
+});
+
+describe("time limits", () => {
+  const timed = () => createGame("apple", "easy", { now: 0, timeLimitMs: 1_000 });
+
+  it("reports time left and refuses bad limits", () => {
+    expect(toPublicView(timed(), 400).timeLeftMs).toBe(600);
+    expect(toPublicView(createGame("apple", "easy")).timeLeftMs).toBeNull();
+    expect(() => createGame("apple", "easy", { timeLimitMs: 0 })).toThrow();
+  });
+
+  it("loses the round at the deadline, and late moves don't count", () => {
+    const g = guessLetter(timed(), "a", 999).state;
+    expect(getStatus(g)).toBe("playing");
+    expect(expireIfDue(g, 999)).toBe(g);
+    const late = guessLetter(g, "p", 1_000);
+    expect(late.outcome).toBe("finished");
+    expect(late.state).toMatchObject({ timedOut: true, finishedAt: 1_000, guessed: ["A"] });
+    expect(getStatus(late.state)).toBe("lost");
+    expect(toPublicView(late.state, 5_000)).toMatchObject({ timedOut: true, timeLeftMs: null });
+    expect(solve(g, "apple", 2_000).state.solved).toBe(false);
+    expect(takeHint(g, 2_000).hintsUsed).toBe(0);
+  });
+
+  it("never times out a finished game", () => {
+    const won = solve(timed(), "apple", 500).state;
+    expect(expireIfDue(won, 10_000)).toBe(won);
   });
 });

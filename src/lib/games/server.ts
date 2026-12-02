@@ -1,9 +1,19 @@
 import "server-only";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
-import { getWordService } from "@/lib/words/server";
+import { aiDailyBudget, aiProvidersFromEnv } from "@/lib/ai/config";
+import { DictionaryHelpProvider } from "@/lib/ai/providers";
+import {
+  MemoryHelpCache,
+  RedisHelpCache,
+  createWordHelpService,
+  type WordHelpService,
+} from "@/lib/ai/service";
+import { getWordBank } from "@/lib/words/bank";
+import { getDefinition, getWordService } from "@/lib/words/server";
 import { MemoryRateLimiter, RATE_RULES, type RateLimiter, type RateRule } from "./rate-limit";
-import { GameService } from "./service";
+import { openDuel, pickDailyWord } from "./secrets";
+import { GameError, GameService } from "./service";
 import { MemoryGameStore, RedisGameStore, type GameStore } from "./store";
 
 type RuleName = keyof typeof RATE_RULES;
@@ -12,6 +22,33 @@ interface GameRuntime {
   service: GameService;
   store: GameStore;
   limits: Record<RuleName, RateLimiter>;
+  help: WordHelpService;
+  /** Keys the daily word and seals duel links; null when unsafe to run them (see below). */
+  secret: string | null;
+}
+
+const DEV_SECRET = "dev-only-secret-do-not-use-in-production";
+
+/**
+ * GAME_SECRET keeps the daily word unpredictable and duel words unreadable. The dev fallback
+ * is in the public repo, so production fails closed: without a proper secret, Daily and Duel
+ * are switched off (classic, timed and survival keep working).
+ */
+export function secretFromEnv(env: Record<string, string | undefined> = process.env) {
+  const secret = env.GAME_SECRET;
+  if (secret && secret.length >= 32) return secret;
+  if (env.NODE_ENV === "production") {
+    console.error(
+      "[games] GAME_SECRET is missing or shorter than 32 characters, so Daily and Duel are " +
+        "disabled. Generate one with `openssl rand -base64 48`.",
+    );
+    return null;
+  }
+  return secret || DEV_SECRET;
+}
+
+function unavailable(): never {
+  throw new GameError("unavailable", "This mode isn't configured on this server yet");
 }
 
 /**
@@ -57,7 +94,32 @@ function createRuntime(): GameRuntime {
       redis ? upstashLimiter(redis, name, rule) : new MemoryRateLimiter(rule),
     ]),
   ) as Record<RuleName, RateLimiter>;
-  return { store, limits, service: new GameService({ store, words: getWordService() }) };
+  const secret = secretFromEnv();
+  const ai = aiProvidersFromEnv();
+  const budgetRule = { max: aiDailyBudget(), windowSeconds: 60 * 60 * 24 };
+  const budget = redis
+    ? upstashLimiter(redis, "aiDaily", budgetRule)
+    : new MemoryRateLimiter(budgetRule);
+  const help = createWordHelpService({
+    ai,
+    fallback: new DictionaryHelpProvider(getDefinition),
+    cache: redis ? new RedisHelpCache(redis) : new MemoryHelpCache(),
+    allowAiCall: async () => (await budget.limit("global")).ok,
+    onFallback: ({ provider, error }) =>
+      console.warn(`[ai] ${provider} failed:`, (error as Error)?.message ?? error),
+  });
+  if (ai.length === 0) {
+    console.info("[ai] No GEMINI_API_KEY or GROQ_API_KEY: hints use the dictionary.");
+  }
+  const service = new GameService({
+    store,
+    words: getWordService(),
+    dailyWord: (date) =>
+      secret ? pickDailyWord(getWordBank().entries, date, secret) : unavailable(),
+    openDuel: (token) => (secret ? openDuel(token, secret) : unavailable()),
+    help: (ctx) => help.getHelp(ctx),
+  });
+  return { store, limits, secret, service, help };
 }
 
 // Kept on globalThis so dev hot-reloads don't wipe in-memory games.

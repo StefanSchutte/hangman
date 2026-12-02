@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
 /* Ink-on-paper theme (light) and chalkboard (dark). Status colours are always
-   paired with a shape or text cue so colour is never the only signal. */
+   paired with a shape or text cue so colour is never the only signal.
+   The theme follows the OS unless Settings sets html[data-theme]. */
 :root {
+  color-scheme: light;
   --paper: #f6f1e7;
   --card: #fffbf3;
   --ink: #1f1b16;
@@ -17,7 +19,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --paper: #14181d;
     --card: #1b2027;
     --ink: #ece6da;
@@ -30,6 +33,21 @@
     --bad: #f87171;
     --bad-soft: #3a1717;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #14181d;
+  --card: #1b2027;
+  --ink: #ece6da;
+  --muted: #9aa3ad;
+  --line: #2f3742;
+  --accent: #fb923c;
+  --accent-ink: #1b1208;
+  --good: #4ade80;
+  --good-soft: #12321f;
+  --bad: #f87171;
+  --bad-soft: #3a1717;
 }
 
 @theme inline {
@@ -108,12 +126,21 @@ body {
   animation: shake 320ms ease-in-out;
 }
 
+/* Reduced motion: from the OS, or forced on in Settings (html[data-motion="reduce"]). */
 @media (prefers-reduced-motion: reduce) {
-  .draw {
-    transition: none;
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-  .animate-pop,
-  .animate-shake {
-    animation: none;
-  }
+}
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] ::before,
+:root[data-motion="reduce"] ::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

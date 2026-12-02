@@ -1,6 +1,6 @@
 import type { GameState } from "@/lib/engine";
 import type { WordEntry } from "@/lib/words/types";
-import type { GameSettings } from "./types";
+import type { GameSettings, ShownHint } from "./types";
 
 /** Server-side game record. Holds the secret word: never send it to a client as-is. */
 export interface StoredGame {
@@ -12,6 +12,17 @@ export interface StoredGame {
   entry: WordEntry;
   state: GameState;
   revealedCategory: boolean;
+  /** Clue/example/category hints revealed so far. */
+  hintsShown?: ShownHint[];
+  /** Mode-specific data. */
+  meta?: GameMeta;
+}
+
+export interface GameMeta {
+  /** Survival: the run this game belongs to, as it stood before this game. */
+  run?: { id: string; streak: number; total: number };
+  daily?: { date: string };
+  duel?: { clue?: string; from?: string };
 }
 
 export interface GameStore {
@@ -25,6 +36,14 @@ export interface GameStore {
   compareAndSet(id: string, expectedVersion: number, next: StoredGame): Promise<boolean>;
   recentWords(playerId: string): Promise<string[]>;
   pushRecent(playerId: string, word: string): Promise<void>;
+  /** Reads a pointer set by claimRef (e.g. "this player's daily game"). */
+  getRef(key: string): Promise<string | null>;
+  /**
+   * Atomically sets a pointer if it is not set yet. Returns whichever value won: `value`
+   * if this call claimed it, otherwise the value an earlier call stored. The pointer lives for
+   * `ttlSeconds` (default: the game TTL).
+   */
+  claimRef(key: string, value: string, ttlSeconds?: number): Promise<string>;
 }
 
 export const GAME_TTL_SECONDS = 60 * 60 * 24;
@@ -74,6 +93,7 @@ export class MemoryGameStore implements GameStore {
   readonly kind = "memory";
   private readonly games = new Map<string, { value: string; expiresAt: number }>();
   private readonly recent = new Map<string, string[]>();
+  private readonly refs = new Map<string, { value: string; expiresAt: number }>();
   private readonly ttlMs: number;
   private readonly maxGames: number;
   private readonly now: () => number;
@@ -122,6 +142,26 @@ export class MemoryGameStore implements GameStore {
     this.recent.set(playerId, list.slice(0, RECENT_WORDS));
   }
 
+  async getRef(key: string) {
+    return this.readRef(key);
+  }
+
+  async claimRef(key: string, value: string, ttlSeconds?: number) {
+    // Synchronous check-then-set (no await), like compareAndSet.
+    const existing = this.readRef(key);
+    if (existing !== null) return existing;
+    const ttlMs = ttlSeconds === undefined ? this.ttlMs : ttlSeconds * 1000;
+    this.refs.set(key, { value, expiresAt: this.now() + ttlMs });
+    while (this.refs.size > this.maxGames) this.refs.delete(this.refs.keys().next().value!);
+    return value;
+  }
+
+  private readRef(key: string): string | null {
+    const hit = this.refs.get(key);
+    if (!hit || hit.expiresAt <= this.now()) return null;
+    return hit.value;
+  }
+
   private write(game: StoredGame) {
     this.games.set(game.id, { value: JSON.stringify(game), expiresAt: this.now() + this.ttlMs });
   }
@@ -132,7 +172,11 @@ export class MemoryGameStore implements GameStore {
 /** The subset of the Upstash Redis client this store uses (easy to fake in tests). */
 export interface RedisLike {
   get<T = unknown>(key: string): Promise<T | null>;
-  set(key: string, value: string, opts: { ex: number }): Promise<unknown>;
+  set(
+    key: string,
+    value: string,
+    opts: { ex: number } | { ex: number; nx: true },
+  ): Promise<unknown>;
   eval<TArgs extends unknown[], TData = unknown>(
     script: string,
     keys: string[],
@@ -174,6 +218,10 @@ export class RedisGameStore implements GameStore {
     return `${this.prefix}:recent:${playerId}`;
   }
 
+  private refKey(key: string) {
+    return `${this.prefix}:ref:${key}`;
+  }
+
   async create(game: StoredGame) {
     await this.redis.set(this.gameKey(game.id), JSON.stringify(game), { ex: this.ttlSeconds });
   }
@@ -203,5 +251,17 @@ export class RedisGameStore implements GameStore {
     await this.redis.lpush(key, word);
     await this.redis.ltrim(key, 0, RECENT_WORDS - 1);
     await this.redis.expire(key, 60 * 60 * 24 * 30);
+  }
+
+  async getRef(key: string) {
+    const value = await this.redis.get<string>(this.refKey(key));
+    return value === null ? null : String(value);
+  }
+
+  async claimRef(key: string, value: string, ttlSeconds = this.ttlSeconds) {
+    // SET NX is atomic: exactly one concurrent caller wins.
+    const ok = await this.redis.set(this.refKey(key), value, { ex: ttlSeconds, nx: true });
+    if (ok === "OK") return value;
+    return (await this.getRef(key)) ?? value;
   }
 }

@@ -21,6 +21,7 @@ export async function handleMove<T extends z.ZodType, R>(
   gameId: string,
   schema: T,
   run: (service: GameService, playerId: string, body: z.output<T>) => Promise<R>,
+  options: { ai?: boolean } = {},
 ): Promise<NextResponse> {
   const bad = checkWriteRequest(req);
   if (bad) return bad;
@@ -30,7 +31,10 @@ export async function handleMove<T extends z.ZodType, R>(
   const player = getPlayer(req);
   if (player.isNew) return apiError("not_found", "Game not found");
   const { service, limits } = getGameRuntime();
-  const limited = await enforceLimits([{ limiter: limits.movePerPlayer, key: player.id }]);
+  const limited = await enforceLimits([
+    { limiter: limits.movePerPlayer, key: player.id },
+    ...(options.ai ? [{ limiter: limits.aiPerPlayer, key: player.id }] : []),
+  ]);
   if (limited) return limited;
 
   try {

@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import type { KeyboardLayout } from "@/lib/settings";
 
-const QWERTY = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+const LAYOUTS: Record<KeyboardLayout, string[]> = {
+  qwerty: ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"],
+  abc: ["ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ"],
+};
 
 export function Keyboard({
   guessed,
@@ -10,7 +14,9 @@ export function Keyboard({
   masked,
   disabled,
   onGuess,
+  layout = "qwerty",
 }: {
+  layout?: KeyboardLayout;
   guessed: readonly string[];
   /** Letters sent to the server and awaiting confirmation. */
   pending?: readonly string[];
@@ -43,7 +49,7 @@ export function Keyboard({
       aria-label="Letters"
       role="group"
     >
-      {QWERTY.map((row) => (
+      {LAYOUTS[layout].map((row) => (
         <div key={row} className="flex w-full justify-center gap-1 sm:gap-1.5">
           {[...row].map((letter) => {
             const used = guessed.includes(letter);

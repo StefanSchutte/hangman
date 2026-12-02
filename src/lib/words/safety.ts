@@ -101,6 +101,16 @@ export function isSafeWord(word: string): boolean {
     .some((part) => BLOCKED_WORDS.has(part) || SENSITIVE_STEMS.some((s) => part.startsWith(s)));
 }
 
+/**
+ * For free text players write (duel clues, names): no profanity or slurs, but topic words are
+ * fine there ("a killer whale"), unlike for words the game hands out.
+ */
+export function isCleanText(text: string): boolean {
+  const lower = text.toLowerCase();
+  if (profanity.hasMatch(lower)) return false;
+  return !lower.split(/[- ]/).some((part) => BLOCKED_WORDS.has(part));
+}
+
 /** A word may be served to players only if it has a playable shape and is safe. */
 export function isAcceptableWord(word: string): boolean {
   return isPlayableShape(word) && isSafeWord(word);

@@ -2,8 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, gamesApi } from "@/lib/games/client";
-import type { GameDTO, GameSettings, Hint } from "@/lib/games/types";
+import type { GameDTO, Hint, StartRequest } from "@/lib/games/types";
 import type { GuessOutcome } from "@/lib/engine";
+
+/** Something the player should feel or hear (sound, vibration, shake). */
+export interface GameEvent {
+  type: "hit" | "miss" | "win" | "lose";
+  /** Increments on every event so effects re-run for repeats. */
+  seq: number;
+}
 
 /**
  * Client controller for a server-authoritative game. The browser never knows the word
@@ -14,22 +21,62 @@ export interface UseGame {
   /** Letters sent but not yet confirmed by the server. */
   pending: readonly string[];
   busy: boolean;
-  error: string | null;
+  error: { code: string; message: string } | null;
   announcement: string;
-  missTick: number;
+  event: GameEvent | null;
+  /** Timed mode: local epoch ms when the clock runs out. */
+  deadline: number | null;
+  /** A hint request is in flight (AI hints can take a moment). */
+  hinting: boolean;
   guess: (letter: string) => void;
   solve: (attempt: string) => void;
   hint: () => void;
+  /** Ask the server for the latest state (e.g. when the clock hits zero). */
+  refresh: () => void;
   next: () => void;
 }
 
-const storageKey = (s: GameSettings) =>
-  `hm:current:${s.difficulty}:${s.category ?? "any"}:${s.source}`;
+/** Classic, timed and survival games resume per tab; daily and duel resume on the server. */
+function storageKey(r: StartRequest): string | null {
+  switch (r.mode) {
+    case "classic":
+    case "timed":
+      return `hm:current:${r.mode}:${r.difficulty}:${r.category ?? "any"}:${r.source ?? "curated"}`;
+    case "survival":
+      return `hm:current:survival:${r.source ?? "curated"}`;
+    default:
+      return null;
+  }
+}
 
-function describeMove(game: GameDTO, outcome: GuessOutcome, letter?: string): string {
+/** A finished game is shown again after a reload only if it ended this recently. */
+const SHOW_RESULT_FOR_MS = 10 * 60_000;
+
+interface SavedGame {
+  id: string;
+  /** Local time the game was first seen finished, or null while in play. */
+  endedAt: number | null;
+}
+
+function readSaved(key: string): SavedGame | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null") as SavedGame | null;
+    return value && typeof value.id === "string" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function describeEnd(game: GameDTO): string {
   const { view, result } = game;
   if (view.status === "won") return `You won! The word was ${result?.word}.`;
-  if (view.status === "lost") return `Out of lives. The word was ${result?.word}.`;
+  if (view.timedOut) return `Time's up. The word was ${result?.word}.`;
+  return `Out of lives. The word was ${result?.word}.`;
+}
+
+function describeMove(game: GameDTO, outcome: GuessOutcome, letter?: string): string {
+  const { view } = game;
+  if (view.status !== "playing") return describeEnd(game);
   const lives = `${view.livesLeft} ${view.livesLeft === 1 ? "life" : "lives"} left`;
   if (!letter) return outcome === "miss" ? `Not quite. That cost 2 lives, ${lives}.` : "";
   if (outcome === "hit") {
@@ -42,78 +89,138 @@ function describeMove(game: GameDTO, outcome: GuessOutcome, letter?: string): st
 }
 
 function describeHint(hint: Hint | null, game: GameDTO): string {
+  if (game.view.status !== "playing") return describeEnd(game);
   if (!hint) return "No more hints for this word.";
-  if (game.view.status === "won") {
-    return `Hint revealed the last letter. The word was ${game.result?.word}.`;
+  switch (hint.kind) {
+    case "category":
+      return `Hint: the category is ${hint.category}.`;
+    case "clue":
+      return `Clue: ${hint.text}`;
+    case "example":
+      return `Example: ${hint.text.replaceAll("_____", "blank")}`;
+    case "letter":
+      return `Hint: the word contains ${hint.letter}.`;
   }
-  return hint.kind === "category"
-    ? `Hint: the category is ${hint.category}.`
-    : `Hint: the word contains ${hint.letter}.`;
 }
 
-function errorMessage(err: unknown): string {
+function describeStart(game: GameDTO): string {
+  if (game.view.status !== "playing") {
+    return game.daily ? "You've already played today's word." : describeEnd(game);
+  }
+  const length = `${game.view.masked.length} characters`;
+  if (game.daily) return `Daily challenge number ${game.daily.number}: ${length}.`;
+  if (game.duel) return `A duel${game.duel.from ? ` from ${game.duel.from}` : ""}: ${length}.`;
+  if (game.survival)
+    return `Survival word ${game.survival.streak + 1}, ${game.settings.difficulty}: ${length}.`;
+  const timed = game.view.timeLeftMs
+    ? ` You have ${Math.round(game.view.timeLeftMs / 1000)} seconds.`
+    : "";
+  return `New ${game.settings.difficulty} word with ${length}.${timed}`;
+}
+
+function toError(err: unknown): { code: string; message: string } {
   if (err instanceof ApiError) {
     if (err.code === "rate_limited") {
-      return `Slow down a little. Try again in ${err.retryAfter ?? 1}s.`;
+      return {
+        code: err.code,
+        message: `Slow down a little. Try again in ${err.retryAfter ?? 1}s.`,
+      };
     }
-    return err.message;
+    return { code: err.code, message: err.message };
   }
-  return "Something went wrong.";
+  return { code: "unknown", message: "Something went wrong." };
 }
 
-export function useGame({ difficulty, category, source }: GameSettings): UseGame {
+export function useGame(request: StartRequest): UseGame {
   const [game, setGame] = useState<GameDTO | null>(null);
   const [pending, setPending] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UseGame["error"]>(null);
   const [announcement, setAnnouncement] = useState("");
-  const [missTick, setMissTick] = useState(0);
+  const [event, setEvent] = useState<GameEvent | null>(null);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [hinting, setHinting] = useState(false);
 
   // Moves run one at a time, in order, so fast typing never races.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const gameRef = useRef<GameDTO | null>(null);
-  const key = storageKey({ difficulty, category, source });
+  const requestKey = JSON.stringify(request);
+  const key = storageKey(request);
+
+  const emit = useCallback((type: GameEvent["type"]) => {
+    setEvent((e) => ({ type, seq: (e?.seq ?? 0) + 1 }));
+  }, []);
 
   const apply = useCallback(
-    (next: GameDTO) => {
+    (next: GameDTO, outcome?: GuessOutcome) => {
+      const before = gameRef.current;
       gameRef.current = next;
       setGame(next);
-      sessionStorage.setItem(key, next.id);
+      const left = next.view.timeLeftMs;
+      setDeadline(left === null ? null : Date.now() + left);
+      if (key) {
+        const prev = readSaved(key);
+        const endedAt =
+          next.view.status === "playing"
+            ? null
+            : prev?.id === next.id && prev.endedAt !== null
+              ? prev.endedAt
+              : Date.now();
+        sessionStorage.setItem(key, JSON.stringify({ id: next.id, endedAt } satisfies SavedGame));
+      }
+      const justEnded =
+        before?.id === next.id &&
+        before.view.status === "playing" &&
+        next.view.status !== "playing";
+      if (justEnded) emit(next.view.status === "won" ? "win" : "lose");
+      else if (outcome === "hit" || outcome === "miss") emit(outcome);
     },
-    [key],
+    [key, emit],
   );
 
   const start = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      const fresh = await gamesApi.start({ difficulty, category, source });
+      const current = gameRef.current;
+      const body: StartRequest = JSON.parse(requestKey);
+      // A won survival game continues the run; anything else starts fresh.
+      if (body.mode === "survival" && current?.survival && current.view.status === "won") {
+        body.continueFrom = current.id;
+      }
+      const fresh = await gamesApi.start(body);
       apply(fresh);
       setPending([]);
-      setAnnouncement(
-        `New ${fresh.settings.difficulty} word with ${fresh.view.masked.length} characters.`,
-      );
+      setAnnouncement(describeStart(fresh));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(toError(err));
     } finally {
       setBusy(false);
     }
-  }, [apply, difficulty, category, source]);
+  }, [apply, requestKey]);
 
   // Resume the game in this tab (survives reloads), or start a new one. The ref guard
   // keeps React's dev-mode double effect from creating two games.
   const initialisedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (initialisedFor.current === key) return;
-    initialisedFor.current = key;
+    if (initialisedFor.current === requestKey) return;
+    initialisedFor.current = requestKey;
     (async () => {
-      const saved = sessionStorage.getItem(key);
+      const saved = key ? readSaved(key) : null;
       if (saved) {
         try {
-          const resumed = await gamesApi.get(saved);
-          if (resumed.view.status === "playing") {
+          const resumed = await gamesApi.get(saved.id);
+          const playing = resumed.view.status === "playing";
+          // A won survival word keeps its run going; any game that just ended keeps its result
+          // on screen after a reload instead of silently dealing a new word.
+          const runContinues = resumed.survival && resumed.view.status === "won";
+          const justEnded =
+            saved.endedAt === null || Date.now() - saved.endedAt < SHOW_RESULT_FOR_MS;
+          if (playing || runContinues || justEnded) {
             apply(resumed);
-            setAnnouncement("Welcome back. Your game was restored.");
+            setAnnouncement(
+              playing ? "Welcome back. Your game was restored." : describeEnd(resumed),
+            );
             return;
           }
         } catch {
@@ -122,7 +229,7 @@ export function useGame({ difficulty, category, source }: GameSettings): UseGame
       }
       await start();
     })();
-  }, [key, apply, start]);
+  }, [requestKey, key, apply, start]);
 
   const enqueue = useCallback((task: () => Promise<void>) => {
     queue.current = queue.current.then(task).catch(() => {});
@@ -143,12 +250,11 @@ export function useGame({ difficulty, category, source }: GameSettings): UseGame
         try {
           if (!id || gameRef.current?.view.status !== "playing") return;
           const { game: next, outcome } = await gamesApi.guess(id, letter);
-          apply(next);
+          apply(next, outcome);
           setError(null);
           setAnnouncement(describeMove(next, outcome, letter));
-          if (outcome === "miss") setMissTick((t) => t + 1);
         } catch (err) {
-          setError(errorMessage(err));
+          setError(toError(err));
         } finally {
           setPending((p) => p.filter((l) => l !== letter));
         }
@@ -164,12 +270,11 @@ export function useGame({ difficulty, category, source }: GameSettings): UseGame
         if (!id) return;
         try {
           const { game: next, outcome } = await gamesApi.solve(id, attempt);
-          apply(next);
+          apply(next, outcome);
           setError(null);
           setAnnouncement(describeMove(next, outcome));
-          if (outcome === "miss") setMissTick((t) => t + 1);
         } catch (err) {
-          setError(errorMessage(err));
+          setError(toError(err));
         }
       });
     },
@@ -177,21 +282,52 @@ export function useGame({ difficulty, category, source }: GameSettings): UseGame
   );
 
   const hint = useCallback(() => {
+    setHinting(true);
+    enqueue(async () => {
+      const id = gameRef.current?.id;
+      if (!id) return setHinting(false);
+      try {
+        const { game: next, hint: h } = await gamesApi.hint(id);
+        apply(next, h?.kind === "letter" ? "hit" : undefined);
+        setError(null);
+        setAnnouncement(describeHint(h, next));
+      } catch (err) {
+        setError(toError(err));
+      } finally {
+        setHinting(false);
+      }
+    });
+  }, [apply, enqueue]);
+
+  const refresh = useCallback(() => {
     enqueue(async () => {
       const id = gameRef.current?.id;
       if (!id) return;
       try {
-        const { game: next, hint: h } = await gamesApi.hint(id);
+        const next = await gamesApi.get(id);
         apply(next);
-        setError(null);
-        setAnnouncement(describeHint(h, next));
+        if (next.view.status !== "playing") setAnnouncement(describeEnd(next));
       } catch (err) {
-        setError(errorMessage(err));
+        setError(toError(err));
       }
     });
   }, [apply, enqueue]);
 
   const next = useCallback(() => enqueue(start), [enqueue, start]);
 
-  return { game, pending, busy, error, announcement, missTick, guess, solve, hint, next };
+  return {
+    game,
+    pending,
+    busy,
+    error,
+    announcement,
+    event,
+    deadline,
+    hinting,
+    guess,
+    solve,
+    hint,
+    refresh,
+    next,
+  };
 }

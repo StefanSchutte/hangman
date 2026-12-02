@@ -46,3 +46,6 @@ next-env.d.ts
 
 # IDE settings (personal)
 .idea/
+
+# Vercel CLI project link
+.vercel

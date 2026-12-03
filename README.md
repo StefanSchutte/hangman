@@ -28,7 +28,7 @@ More: [stats](docs/screenshots/stats-mobile-light.png) ·
 
 | Check                                      | Result                                                                        |
 | ------------------------------------------ | ----------------------------------------------------------------------------- |
-| Lighthouse (mobile, production build)      | Performance 90 · Accessibility 100 · Best Practices 100 · SEO 100             |
+| Lighthouse (mobile, live site)             | Performance 91–97 · Accessibility 100 · Best Practices 100 · SEO 100          |
 | Unit tests (Vitest)                        | 180+ tests, ~90% line coverage, engine at 100%                                |
 | End-to-end (Playwright, desktop + Pixel 7) | 34 checks incl. axe-core WCAG 2.2 AA scans, keyboard-only play, offline       |
 | Security                                   | Server-authoritative words, CSP without eval, CSRF/origin checks, rate limits |

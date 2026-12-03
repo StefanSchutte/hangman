@@ -24,7 +24,10 @@ function databaseUrl(env: Env) {
 export function accountsUnavailableReason(env: Env = process.env): string | null {
   if (env.NODE_ENV !== "production") return null;
   if (!env.GAME_SECRET || env.GAME_SECRET.length < 32) return "GAME_SECRET is missing";
-  if (!databaseUrl(env)) return "DATABASE_URL is missing";
+  // E2E_MEMORY_DB=1: the end-to-end tests run a production build without a database, so
+  // accounts use the in-memory adapter there. Explicit opt-in; never set it on a real deploy.
+  if (!databaseUrl(env) && env.E2E_MEMORY_DB !== "1") return "DATABASE_URL is missing";
+  if (appHosts(env).length === 0) return "no app hosts (set APP_HOSTS outside Vercel)";
   return null;
 }
 

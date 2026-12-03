@@ -41,6 +41,7 @@ const SENSITIVE_STEMS = [
  * profanity matcher misses. Exact match (not prefix) so "hello" and "japan" stay playable.
  */
 const BLOCKED_WORDS = new Set([
+  "aborigine",
   "bastard",
   "bitch",
   "chink",
@@ -91,6 +92,17 @@ const SHAPE = /^[a-z]+(?:[- ][a-z]+)*$/;
 export function isPlayableShape(word: string): boolean {
   const letters = word.replace(/[^a-z]/g, "").length;
   return SHAPE.test(word) && letters >= MIN_LENGTH && word.length <= MAX_LENGTH;
+}
+
+/**
+ * The cheap part of the safety check (exact blocklist + sensitive stems, no regex matcher).
+ * Used when loading the prebuilt bank, which already passed the full check at build time.
+ */
+export function isBlockedWord(word: string): boolean {
+  return word
+    .toLowerCase()
+    .split(/[- ]/)
+    .some((part) => BLOCKED_WORDS.has(part) || SENSITIVE_STEMS.some((st) => part.startsWith(st)));
 }
 
 export function isSafeWord(word: string): boolean {

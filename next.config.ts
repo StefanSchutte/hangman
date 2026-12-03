@@ -18,7 +18,9 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+  // No "upgrade-insecure-requests": HSTS (below) already forces HTTPS and every URL here is
+  // same-origin, while that directive also applies inside the service worker and breaks its
+  // precaching on plain-http localhost (production builds under test).
 ].join("; ");
 
 const securityHeaders = [
@@ -42,7 +44,17 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [
+      { source: "/(.*)", headers: securityHeaders },
+      {
+        // The service worker must never be cached, or updates would not reach players.
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        ],
+      },
+    ];
   },
 };
 

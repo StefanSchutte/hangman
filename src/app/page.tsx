@@ -81,6 +81,16 @@ export default function Home() {
             </li>
           ))}
         </ul>
+        <p className="mt-3 text-sm text-muted">
+          No signal?{" "}
+          <Link
+            href="/practice"
+            className="underline decoration-line underline-offset-4 hover:decoration-ink"
+          >
+            Practice mode
+          </Link>{" "}
+          works offline once you&apos;ve visited (install the app from your browser&apos;s menu).
+        </p>
 
         <h2 className="mt-12 text-sm font-medium uppercase tracking-[0.2em] text-muted">
           Classic by level

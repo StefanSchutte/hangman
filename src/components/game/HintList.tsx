@@ -1,8 +1,8 @@
 import type { ShownHint } from "@/lib/games/types";
 
 const SOURCE: Record<string, string> = {
-  gemini: "AI clue (Gemini)",
-  groq: "AI clue (Groq)",
+  gemini: "AI (Gemini)",
+  groq: "AI (Groq)",
   dictionary: "From the dictionary",
 };
 

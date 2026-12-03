@@ -150,12 +150,20 @@ describe("optional accounts", () => {
     expect(
       accountsUnavailableReason({ NODE_ENV: "production", GAME_SECRET: "s".repeat(40) }),
     ).toMatch(/DATABASE_URL/);
+    const ready = {
+      NODE_ENV: "production",
+      GAME_SECRET: "s".repeat(40),
+      DATABASE_URL: "postgres://x",
+    };
+    // Outside Vercel there are no known hosts: refuse rather than trust any origin.
+    expect(accountsUnavailableReason(ready)).toMatch(/no app hosts/);
     expect(
-      accountsUnavailableReason({
-        NODE_ENV: "production",
-        GAME_SECRET: "s".repeat(40),
-        DATABASE_URL: "postgres://x",
-      }),
+      accountsUnavailableReason({ ...ready, VERCEL_PROJECT_PRODUCTION_URL: "hangman.vercel.app" }),
     ).toBeNull();
+    expect(accountsUnavailableReason({ ...ready, APP_HOSTS: "localhost:3100" })).toBeNull();
+    // The e2e opt-in only relaxes the database requirement, never the secret.
+    expect(
+      accountsUnavailableReason({ NODE_ENV: "production", E2E_MEMORY_DB: "1", APP_HOSTS: "x" }),
+    ).toMatch(/GAME_SECRET/);
   });
 });

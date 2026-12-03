@@ -154,7 +154,7 @@ function Loaded({ me }: { me: MeResponse }) {
           {p.achievements.map((a) => (
             <li
               key={a.id}
-              className={`flex items-start gap-3 rounded-2xl p-4 ring-1 ${a.unlockedAt ? "bg-card ring-line" : "ring-line/60 opacity-60"}`}
+              className={`flex items-start gap-3 rounded-2xl p-4 ring-1 ${a.unlockedAt ? "bg-card ring-line" : "text-muted ring-line"}`}
             >
               <span aria-hidden className="text-2xl">
                 {a.unlockedAt ? "🏅" : "🔒"}

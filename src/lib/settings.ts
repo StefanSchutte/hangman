@@ -1,4 +1,8 @@
 import { z } from "zod";
+
+// This module runs in the browser. Zod 4 probes for eval() (new Function) to JIT-compile
+// parsers; our CSP forbids eval, so the probe would log a CSP violation on every page.
+z.config({ jitless: true });
 import { DIFFICULTIES } from "@/lib/engine/config";
 import { CATEGORIES, WORD_SOURCES } from "@/lib/words/types";
 

@@ -24,3 +24,30 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
       - run: npm run build
+
+  e2e:
+    name: end-to-end (desktop + mobile, accessibility, offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # The Playwright config starts `next start` with test-only settings (no AI, no Redis,
+      # in-memory accounts); the build needs the same test secret.
+      - run: npm run build
+        env:
+          GAME_SECRET: e2e-test-secret-e2e-test-secret-e2e-test
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

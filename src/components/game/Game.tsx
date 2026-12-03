@@ -104,6 +104,14 @@ export function Game({ request }: { request: StartRequest }) {
           className="mx-auto mt-2 w-full max-w-md rounded-xl bg-bad-soft px-4 py-2 text-center text-sm text-bad ring-1 ring-bad"
         >
           {g.error.message}
+          {g.error.code === "network" && (
+            <>
+              {" "}
+              <Link href="/practice" className="font-semibold underline underline-offset-4">
+                Practise offline
+              </Link>
+            </>
+          )}
         </p>
       )}
 

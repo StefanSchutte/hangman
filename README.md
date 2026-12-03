@@ -7,8 +7,31 @@ resilient live word sources, an accessible UI, and CI on every push.
 **▶ Play it live: [hangman-brown-mu.vercel.app](https://hangman-brown-mu.vercel.app)**
 (deployed on Vercel; every push to `main` ships automatically)
 
-> Status: **phases 1–7 done** (scaffold, engine, UI, word system, server-authoritative games,
-> settings and game modes, AI hints, stats and optional accounts). See [Roadmap](#roadmap).
+> Status: **all 8 phases done**: engine, UI, word system, server-authoritative games, game
+> modes, AI hints, progression with optional accounts, and an installable offline-capable app.
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Solving a duel on a phone: letters are guessed and the word PUZZLE is revealed" width="300">
+</p>
+
+| Desktop                                                                | Phone                                                                                    |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| ![Home page in the dark theme](docs/screenshots/home-desktop-dark.png) | ![A game with AI clue and example sentence](docs/screenshots/hints-mobile-light.png)     |
+| ![A duel in progress](docs/screenshots/game-desktop-light.png)         | ![Result card with score, XP and achievements](docs/screenshots/result-mobile-light.png) |
+
+More: [stats](docs/screenshots/stats-mobile-light.png) ·
+[leaderboard](docs/screenshots/leaderboard-mobile-light.png) ·
+[settings](docs/screenshots/settings-mobile-dark.png) ·
+[duel link](docs/screenshots/duel-created-mobile-dark.png)
+
+**Quality at a glance**
+
+| Check                                      | Result                                                                        |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| Lighthouse (mobile, production build)      | Performance 90 · Accessibility 100 · Best Practices 100 · SEO 100             |
+| Unit tests (Vitest)                        | 180+ tests, ~90% line coverage, engine at 100%                                |
+| End-to-end (Playwright, desktop + Pixel 7) | 34 checks incl. axe-core WCAG 2.2 AA scans, keyboard-only play, offline       |
+| Security                                   | Server-authoritative words, CSP without eval, CSRF/origin checks, rate limits |
 
 ## Features (today)
 
@@ -27,6 +50,9 @@ resilient live word sources, an accessible UI, and CI on every push.
   dictionary when no AI is available. Answers are cached per word, so each word costs at most
   one AI call, and hints are filtered so they can never spell out the word
 - **"Teach me this word"** after each round: a short AI explanation for learners
+- **Installable app (PWA)** with an **offline practice mode**: a service worker serves a cached
+  practice page when there's no connection. Practice runs the same engine in the browser with a
+  bundled word pack and never counts for XP
 - **Progression without sign-up**: stats, XP and levels, 12 achievements, and leaderboards
   (today's daily, all-time XP, best survival run) for everyone. Guests pick a nickname to rank;
   no account is ever required
@@ -106,7 +132,7 @@ Why a committed dataset instead of a database or a live API per round: see
 All endpoints use an anonymous `hm_pid` HttpOnly cookie, accept and return JSON, and are
 rate-limited. A game is only visible to the player who started it. See
 [ADR 0002](docs/adr/0002-server-authoritative-games.md) and, for the modes,
-[ADR 0003](docs/adr/0003-game-modes.md). AI hints: [ADR 0004](docs/adr/0004-ai-hints.md). Optional accounts: [ADR 0005](docs/adr/0005-optional-accounts.md).
+[ADR 0003](docs/adr/0003-game-modes.md). AI hints: [ADR 0004](docs/adr/0004-ai-hints.md). Optional accounts: [ADR 0005](docs/adr/0005-optional-accounts.md). Offline: [ADR 0006](docs/adr/0006-offline-practice.md).
 
 | Method & path                 | Body                                    | Returns                |
 | ----------------------------- | --------------------------------------- | ---------------------- |
@@ -160,16 +186,19 @@ app uses an in-memory store.
 | `AI_DAILY_BUDGET`                                     | New AI generations per day (default 200)                 |
 | `DATABASE_URL`                                        | Postgres for accounts (set by Vercel's Neon integration) |
 
-| Script                  | What it does                                                |
-| ----------------------- | ----------------------------------------------------------- |
-| `npm run test`          | Unit tests                                                  |
-| `npm run test:coverage` | Unit tests with coverage gates                              |
-| `npm run typecheck`     | Route types + `tsc --noEmit`                                |
-| `npm run lint`          | ESLint                                                      |
-| `npm run format`        | Prettier                                                    |
-| `npm run build`         | Production build                                            |
-| `npm run words:build`   | Rebuild `src/data/word-bank.json` (needs network once)      |
-| `npm run auth:migrate`  | Create/update the account tables (runs in the Vercel build) |
+| Script                   | What it does                                                               |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `npm run test`           | Unit tests                                                                 |
+| `npm run test:coverage`  | Unit tests with coverage gates                                             |
+| `npm run typecheck`      | Route types + `tsc --noEmit`                                               |
+| `npm run lint`           | ESLint                                                                     |
+| `npm run format`         | Prettier                                                                   |
+| `npm run build`          | Production build                                                           |
+| `npm run words:build`    | Rebuild `src/data/word-bank.json` (needs network once)                     |
+| `npm run auth:migrate`   | Create/update the account tables (runs in the Vercel build)                |
+| `npm run test:e2e`       | Playwright end-to-end tests (builds and starts the app; uses local Chrome) |
+| `npm run media:capture`  | Re-capture README screenshots + demo GIF (needs `next start -p 3100`)      |
+| `npm run words:practice` | Rebuild the offline practice word pack                                     |
 
 ## Roadmap
 
@@ -182,7 +211,8 @@ app uses an in-memory store.
 5. ✅ Settings page and modes: Daily Challenge, Survival, Timed, Duel link
 6. ✅ AI hints (Gemini free tier, Groq fallback, dictionary stand-in) cached per word
 7. ✅ Stats, XP, achievements, leaderboards, optional email accounts (Better Auth, Neon)
-8. PWA, Lighthouse/a11y audit, Playwright e2e, docs
+8. ✅ Installable PWA + offline practice, Playwright e2e (desktop + mobile, axe accessibility
+   scans, offline), Lighthouse audit, screenshots
 
 ## Credits
 

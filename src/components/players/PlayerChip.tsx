@@ -10,15 +10,14 @@ export function PlayerChip() {
   return (
     <Link
       href="/me"
-      aria-label={
-        me
-          ? `Your stats: level ${me.profile.level.level}${me.account ? ", signed in" : ", guest"}`
-          : "Your stats"
-      }
       className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-card px-2.5 py-1.5 ring-1 ring-line hover:ring-ink sm:px-3"
     >
       <span aria-hidden className={`h-2 w-2 rounded-full ${me?.account ? "bg-good" : "bg-line"}`} />
       {label}
+      {/* Spoken name starts with the visible text ("Lv 2"), as WCAG 2.5.3 requires. */}
+      <span className="sr-only">
+        {me ? `: your stats, ${me.account ? "signed in" : "guest"}` : ""}
+      </span>
     </Link>
   );
 }

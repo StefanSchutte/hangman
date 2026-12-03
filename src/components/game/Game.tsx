@@ -17,6 +17,7 @@ import { Keyboard } from "./Keyboard";
 import { ResultCard } from "./ResultCard";
 import { WordDisplay } from "./WordDisplay";
 import { Wordmark } from "@/components/Wordmark";
+import { GameLoadingFrame } from "./GameShellSkeleton";
 
 export function Game({ request }: { request: StartRequest }) {
   const g = useGame(request);
@@ -289,7 +290,7 @@ function ModeBadge({ game }: { game: GameDTO }) {
 function GameSkeleton({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
   if (failed) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3">
+      <main className="flex flex-1 flex-col items-center justify-center gap-3">
         <p className="text-muted">Couldn&apos;t start a game.</p>
         <button
           type="button"
@@ -298,15 +299,10 @@ function GameSkeleton({ failed, onRetry }: { failed: boolean; onRetry: () => voi
         >
           Try again
         </button>
-      </div>
+      </main>
     );
   }
-  return (
-    <div className="flex flex-1 items-center justify-center" aria-busy="true">
-      <span className="sr-only">Starting a game</span>
-      <div className="h-40 w-32 animate-pulse rounded-xl bg-line/60" />
-    </div>
-  );
+  return <GameLoadingFrame label="Starting a game" />;
 }
 
 const CANT_PLAY: Record<string, { title: string; hint: string }> = {

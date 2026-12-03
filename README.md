@@ -4,7 +4,7 @@ A modern, mobile-first Hangman built to production standards: a cheat-proof, ser
 game API, a pure and fully tested game engine, a graded word bank built from open linguistic data,
 resilient live word sources, an accessible UI, and CI on every push.
 
-**▶ Play it live: [hangman-brown-mu.vercel.app](https://hangman-brown-mu.vercel.app)**
+**▶ Play it live: [lexicon-gallows.vercel.app](https://lexicon-gallows.vercel.app)**
 (deployed on Vercel; every push to `main` ships automatically)
 
 > Status: **all 8 phases done**: engine, UI, word system, server-authoritative games, game

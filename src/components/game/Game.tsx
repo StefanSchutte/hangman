@@ -16,6 +16,7 @@ import { HintList } from "./HintList";
 import { Keyboard } from "./Keyboard";
 import { ResultCard } from "./ResultCard";
 import { WordDisplay } from "./WordDisplay";
+import { Wordmark } from "@/components/Wordmark";
 
 export function Game({ request }: { request: StartRequest }) {
   const g = useGame(request);
@@ -74,10 +75,8 @@ export function Game({ request }: { request: StartRequest }) {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 sm:px-6">
-      <header className="flex items-center justify-between gap-2 py-1">
-        <Link href="/" className="whitespace-nowrap font-display text-lg font-semibold sm:text-xl">
-          Lexicon <span className="text-accent">Gallows</span>
-        </Link>
+      <header className="flex items-center justify-between gap-2 border-b border-line pb-2">
+        <Wordmark />
         <div className="flex items-center gap-2 text-sm">
           {game && <ModeBadge game={game} />}
           {g.deadline !== null && !over && (
@@ -87,7 +86,7 @@ export function Game({ request }: { request: StartRequest }) {
           <Link
             href="/settings"
             aria-label="Settings"
-            className="rounded-full p-1.5 text-muted hover:text-ink focus-visible:outline-3 focus-visible:outline-accent"
+            className="rounded-sm p-1.5 text-muted hover:text-ink focus-visible:outline-3 focus-visible:outline-accent"
           >
             <GearIcon />
           </Link>
@@ -190,7 +189,7 @@ export function Game({ request }: { request: StartRequest }) {
                     onClick={g.hint}
                     disabled={g.hinting}
                     aria-busy={g.hinting}
-                    className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent disabled:opacity-70"
+                    className="rounded-sm px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent disabled:opacity-70"
                   >
                     {g.hinting ? "Thinking…" : "Hint"}
                     <span className="ml-1 text-muted">
@@ -219,11 +218,11 @@ export function Game({ request }: { request: StartRequest }) {
                         value={solveText}
                         onChange={(e) => setSolveText(e.target.value)}
                         placeholder="Whole word"
-                        className="w-40 rounded-full bg-card px-4 py-2 text-sm uppercase ring-1 ring-line focus:outline-3 focus:outline-accent"
+                        className="w-40 rounded-sm bg-card px-4 py-2 text-sm uppercase ring-1 ring-line focus:outline-3 focus:outline-accent"
                       />
                       <button
                         type="submit"
-                        className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink"
+                        className="rounded-sm bg-ink hover:bg-accent px-4 py-2 text-sm font-semibold text-paper"
                       >
                         Solve
                       </button>
@@ -232,7 +231,7 @@ export function Game({ request }: { request: StartRequest }) {
                     <button
                       type="button"
                       onClick={() => setShowSolve(true)}
-                      className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent"
+                      className="rounded-sm px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent"
                     >
                       Solve it <span className="text-muted">(-2 lives if wrong)</span>
                     </button>
@@ -254,7 +253,7 @@ function ModeBadge({ game }: { game: GameDTO }) {
   const [main, extra] = daily
     ? [`Daily #${daily.number}`, null]
     : survival
-      ? [`🔥 ${survival.streak}`, level]
+      ? [`Streak ${survival.streak}`, level]
       : settings.mode === "classic"
         ? [level, null]
         : [MODE_INFO[settings.mode].label, level];
@@ -267,12 +266,12 @@ function ModeBadge({ game }: { game: GameDTO }) {
   return (
     <>
       {settings.mode === "classic" && settings.source !== "curated" && (
-        <span className="hidden rounded-full px-3 py-1 text-muted ring-1 ring-line sm:inline">
+        <span className="hidden rounded-sm px-3 py-1 text-muted ring-1 ring-line sm:inline">
           {settings.source === "live" ? "Live words" : "Mixed words"}
         </span>
       )}
       <span
-        className="whitespace-nowrap rounded-full bg-card px-3 py-1 ring-1 ring-line"
+        className="whitespace-nowrap rounded-sm bg-card px-3 py-1 ring-1 ring-line"
         aria-label={
           survival
             ? `Survival streak ${survival.streak}, ${level}`
@@ -295,7 +294,7 @@ function GameSkeleton({ failed, onRetry }: { failed: boolean; onRetry: () => voi
         <button
           type="button"
           onClick={onRetry}
-          className="rounded-full bg-accent px-5 py-2.5 font-semibold text-accent-ink"
+          className="rounded-sm bg-ink hover:bg-accent px-5 py-2.5 font-semibold text-paper"
         >
           Try again
         </button>
@@ -327,11 +326,11 @@ function CantPlay({ code, message }: { code: string; message: string }) {
       <div className="flex gap-2">
         <Link
           href="/duel"
-          className="rounded-full bg-accent px-5 py-2.5 font-semibold text-accent-ink"
+          className="rounded-sm bg-ink hover:bg-accent px-5 py-2.5 font-semibold text-paper"
         >
           Create a duel
         </Link>
-        <Link href="/play" className="rounded-full px-5 py-2.5 font-medium ring-1 ring-line">
+        <Link href="/play" className="rounded-sm px-5 py-2.5 font-medium ring-1 ring-line">
           Play classic
         </Link>
       </div>

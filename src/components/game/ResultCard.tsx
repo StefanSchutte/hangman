@@ -6,6 +6,7 @@ import type { ScoreBreakdown } from "@/lib/engine";
 import { shareResult, shareText } from "@/lib/games/share";
 import type { GameDTO } from "@/lib/games/types";
 import type { ProgressSummary } from "@/lib/players/types";
+import { SealIcon } from "@/components/icons";
 import { NextDailyIn } from "./Countdown";
 import { WordDefinition } from "./WordDefinition";
 import { WordExplanation } from "./WordExplanation";
@@ -18,9 +19,9 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 const primary =
-  "w-full rounded-full bg-accent px-5 py-3 font-semibold text-accent-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-70";
+  "w-full rounded-sm bg-ink hover:bg-accent px-5 py-3 font-semibold text-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-70";
 const secondary =
-  "w-full rounded-full px-5 py-2.5 text-center font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent";
+  "w-full rounded-sm px-5 py-2.5 text-center font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent";
 
 export function ResultCard({
   game,
@@ -44,15 +45,18 @@ export function ResultCard({
 
   return (
     <section
-      className={`animate-pop w-full max-w-md rounded-2xl p-5 text-center ring-1 ${won ? "bg-good-soft ring-good" : "bg-bad-soft ring-bad"}`}
+      className={`animate-pop w-full max-w-md border border-t-4 border-line bg-card p-5 text-center ${won ? "border-t-good" : "border-t-bad"}`}
       aria-labelledby="result-title"
     >
-      <h2 id="result-title" className="font-display text-2xl font-semibold">
+      <p className={`smallcaps text-sm ${won ? "text-good" : "text-bad"}`}>
+        {won ? "Well played" : "Round over"}
+      </p>
+      <h2 id="result-title" className="font-display text-3xl font-semibold">
         {title} <span className="sr-only">The word was {result.word}.</span>
       </h2>
 
       {won ? (
-        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-left text-sm">
+        <dl className="mt-3 grid grid-cols-2 gap-y-1 text-left text-sm">
           <dt className="text-muted">Base</dt>
           <dd className="text-right font-mono">{s.base}</dd>
           <dt className="text-muted">Lives bonus</dt>
@@ -75,7 +79,7 @@ export function ResultCard({
       )}
 
       {survival && (
-        <p className="mt-3 rounded-xl bg-card px-3 py-2 text-sm ring-1 ring-line">
+        <p className="mt-3 border-y border-line px-3 py-2 text-sm">
           {survival.over ? (
             <>
               Run over: <strong>{survival.streak}</strong>{" "}
@@ -214,7 +218,9 @@ function ProgressBanner({ progress }: { progress: ProgressSummary }) {
           ) : (
             <span className="text-muted">No XP for duels or repeat dailies</span>
           )}
-          {leveledUp && <span className="ml-2">🎉 Level {level.level}!</span>}
+          {leveledUp && (
+            <span className="ml-2 font-display italic">Level {level.level} reached</span>
+          )}
         </span>
         <Link
           href="/me"
@@ -227,7 +233,7 @@ function ProgressBanner({ progress }: { progress: ProgressSummary }) {
         <ul className="mt-2 flex flex-col gap-1">
           {unlocked.map((a) => (
             <li key={a.id}>
-              <span aria-hidden>🏅 </span>
+              <SealIcon size={18} className="-mt-0.5 mr-1 inline text-accent" />
               <strong>{a.title}</strong> <span className="text-muted">· {a.description}</span>
             </li>
           ))}

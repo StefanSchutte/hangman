@@ -45,7 +45,7 @@ export function WordDisplay({
               <span
                 key={i}
                 className={[
-                  "flex items-end justify-center border-b-[3px] font-display font-semibold uppercase",
+                  "flex items-end justify-center border-b-[3px] font-mono font-semibold uppercase",
                   size,
                   status === "won" ? "border-good text-good" : "border-ink",
                   missed ? "text-bad" : "",

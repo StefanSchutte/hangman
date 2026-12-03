@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ApiError, gamesApi } from "@/lib/games/client";
 import type { ExplainResponse } from "@/lib/games/types";
+import { BookIcon } from "@/components/icons";
 
 const SOURCE: Record<string, string> = {
   gemini: "Explained by Gemini",
@@ -41,9 +42,10 @@ export function WordExplanation({ gameId, word }: { gameId: string; word: string
             });
           }
         }}
-        className="mt-3 w-full rounded-xl bg-card px-4 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent disabled:opacity-70"
+        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-sm px-4 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink focus-visible:outline-3 focus-visible:outline-accent disabled:opacity-70"
       >
-        {loading ? "Thinking…" : `✨ Teach me “${word.toLowerCase()}”`}
+        {!loading && <BookIcon />}
+        {loading ? "Thinking…" : `Teach me “${word.toLowerCase()}”`}
       </button>
     );
   }
@@ -68,7 +70,7 @@ export function WordExplanation({ gameId, word }: { gameId: string; word: string
   return (
     <section
       aria-label={`About ${word.toLowerCase()}`}
-      className="animate-pop mt-3 rounded-xl bg-card p-4 text-left text-sm ring-1 ring-line"
+      className="animate-pop mt-3 border-l-2 border-accent bg-paper/60 px-4 py-3 text-left text-sm"
     >
       <p>{help.explanation}</p>
       {help.example && <p className="mt-2 italic text-muted">“{help.example}”</p>}

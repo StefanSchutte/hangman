@@ -20,11 +20,11 @@ export default function AppError({ error, retry }: { error: unknown; retry: () =
         <button
           type="button"
           onClick={() => retry()}
-          className="rounded-full bg-accent px-5 py-2.5 font-semibold text-accent-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="rounded-sm bg-ink hover:bg-accent px-5 py-2.5 font-semibold text-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           Try again
         </button>
-        <Link href="/" className="rounded-full px-5 py-2.5 font-medium ring-1 ring-line">
+        <Link href="/" className="rounded-sm px-5 py-2.5 font-medium ring-1 ring-line">
           Home
         </Link>
       </div>

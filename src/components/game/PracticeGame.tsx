@@ -10,6 +10,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { Gallows } from "./Gallows";
 import { Keyboard } from "./Keyboard";
 import { WordDisplay } from "./WordDisplay";
+import { Wordmark } from "@/components/Wordmark";
 
 const WORDS = pack as [word: string, category: string][];
 const RECENT_KEY = "hm:practice:recent";
@@ -120,11 +121,9 @@ export function PracticeGame() {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 sm:px-6">
-      <header className="flex items-center justify-between gap-2 py-1">
-        <Link href="/" className="whitespace-nowrap font-display text-lg font-semibold sm:text-xl">
-          Lexicon <span className="text-accent">Gallows</span>
-        </Link>
-        <span className="rounded-full bg-card px-3 py-1 text-sm ring-1 ring-line">Practice</span>
+      <header className="flex items-center justify-between gap-2 border-b border-line pb-2">
+        <Wordmark />
+        <span className="rounded-sm bg-card px-3 py-1 text-sm ring-1 ring-line">Practice</span>
       </header>
 
       <p className="mx-auto mt-2 w-full max-w-md rounded-xl bg-card px-4 py-2 text-center text-sm ring-1 ring-line">
@@ -180,7 +179,7 @@ export function PracticeGame() {
                   ref={nextRef}
                   type="button"
                   onClick={newRound}
-                  className="mt-4 w-full rounded-full bg-accent px-5 py-3 font-semibold text-accent-ink"
+                  className="mt-4 w-full rounded-sm bg-ink hover:bg-accent px-5 py-3 font-semibold text-paper"
                 >
                   Next practice word
                 </button>
@@ -216,11 +215,11 @@ export function PracticeGame() {
                     value={solveText}
                     onChange={(e) => setSolveText(e.target.value)}
                     placeholder="Whole word"
-                    className="w-40 rounded-full bg-card px-4 py-2 text-sm uppercase ring-1 ring-line focus:outline-3 focus:outline-accent"
+                    className="w-40 rounded-sm bg-card px-4 py-2 text-sm uppercase ring-1 ring-line focus:outline-3 focus:outline-accent"
                   />
                   <button
                     type="submit"
-                    className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-line"
+                    className="rounded-sm px-4 py-2 text-sm font-medium ring-1 ring-line"
                   >
                     Solve
                   </button>

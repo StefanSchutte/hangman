@@ -1,56 +1,60 @@
 @import "tailwindcss";
 
-/* Ink-on-paper theme (light) and chalkboard (dark). Status colours are always
-   paired with a shape or text cue so colour is never the only signal.
+/* "Dictionary page": newsprint paper, black ink, one proofreader-red accent. Night print
+   (dark) is warm black with off-white ink. Status colours always come with a shape or text
+   cue (strike-through, tick, label), so colour is never the only signal.
    The theme follows the OS unless Settings sets html[data-theme]. */
 :root {
   color-scheme: light;
-  --paper: #f6f1e7;
-  --card: #fffbf3;
-  --ink: #1f1b16;
-  --muted: #6b6256;
-  --line: #d9cfbe;
-  --accent: #b4410c;
-  --chart: #b4410c;
+  --paper: #f5f1e8;
+  --card: #fbf8f1;
+  --ink: #1a1814;
+  --muted: #5f5a50;
+  --line: #d6cfc0;
+  --rule: #1a1814;
+  --accent: #a4161a;
+  --chart: #a4161a;
   --accent-ink: #ffffff;
-  --good: #166534;
-  --good-soft: #dcfce7;
-  --bad: #b91c1c;
-  --bad-soft: #fee2e2;
+  --good: #1d5e37;
+  --good-soft: #e3efe5;
+  --bad: #a4161a;
+  --bad-soft: #f6e4e2;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --paper: #14181d;
-    --card: #1b2027;
-    --ink: #ece6da;
-    --muted: #9aa3ad;
-    --line: #2f3742;
-    --accent: #fb923c;
-    --chart: #e2621b;
-    --accent-ink: #1b1208;
-    --good: #4ade80;
-    --good-soft: #12321f;
-    --bad: #f87171;
-    --bad-soft: #3a1717;
+    --paper: #15140f;
+    --card: #1c1b16;
+    --ink: #ece6d6;
+    --muted: #a8a191;
+    --line: #38352c;
+    --rule: #ece6d6;
+    --accent: #f0726b;
+    --chart: #e0544c;
+    --accent-ink: #15140f;
+    --good: #7fcf98;
+    --good-soft: #17261c;
+    --bad: #f0726b;
+    --bad-soft: #2b1715;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #14181d;
-  --card: #1b2027;
-  --ink: #ece6da;
-  --muted: #9aa3ad;
-  --line: #2f3742;
-  --accent: #fb923c;
-  --chart: #e2621b;
-  --accent-ink: #1b1208;
-  --good: #4ade80;
-  --good-soft: #12321f;
-  --bad: #f87171;
-  --bad-soft: #3a1717;
+  --paper: #15140f;
+  --card: #1c1b16;
+  --ink: #ece6d6;
+  --muted: #a8a191;
+  --line: #38352c;
+  --rule: #ece6d6;
+  --accent: #f0726b;
+  --chart: #e0544c;
+  --accent-ink: #15140f;
+  --good: #7fcf98;
+  --good-soft: #17261c;
+  --bad: #f0726b;
+  --bad-soft: #2b1715;
 }
 
 @theme inline {
@@ -59,6 +63,7 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-rule: var(--rule);
   --color-accent: var(--accent);
   --color-chart: var(--chart);
   --color-accent-ink: var(--accent-ink);
@@ -66,9 +71,29 @@
   --color-good-soft: var(--good-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-fraunces);
+  --font-sans: var(--font-public-sans);
+  --font-mono: var(--font-plex-mono);
+  --font-display: var(--font-newsreader);
+}
+
+/* Printed matter has crisp corners: the larger radius steps become near-square everywhere. */
+@theme {
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: 4px;
+}
+
+/* Dictionary-style labels: small capitals instead of spaced-out uppercase. */
+.smallcaps {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+/* Headwords and headings: the serif at its display optical size. */
+.font-display {
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
 }
 
 html {
@@ -99,21 +124,19 @@ body {
     opacity 0s;
 }
 
+/* A quiet arrival: fade and settle, no bounce. */
 @keyframes pop {
-  0% {
-    transform: scale(0.6);
+  from {
+    transform: translateY(4px);
     opacity: 0;
   }
-  70% {
-    transform: scale(1.12);
-  }
-  100% {
-    transform: scale(1);
+  to {
+    transform: none;
     opacity: 1;
   }
 }
 .animate-pop {
-  animation: pop 260ms ease-out;
+  animation: pop 220ms ease-out;
 }
 
 @keyframes shake {

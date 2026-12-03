@@ -46,12 +46,12 @@ export function Gallows({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <g stroke="var(--line)" strokeWidth={6}>
+      <g stroke="var(--muted)" strokeWidth={3.5}>
         {FRAME.map((d) => (
           <path key={d} d={d} />
         ))}
       </g>
-      <g stroke={won ? "var(--good)" : "var(--ink)"} strokeWidth={4.5}>
+      <g stroke={won ? "var(--good)" : "var(--ink)"} strokeWidth={3.5}>
         {FIGURE.map((p, i) =>
           p.circle ? (
             <circle
@@ -70,7 +70,7 @@ export function Gallows({
               data-on={i < visible}
               d={p.d}
               pathLength={1}
-              strokeWidth={i >= 6 ? 3 : undefined}
+              strokeWidth={i >= 6 ? 2.5 : undefined}
             />
           ),
         )}

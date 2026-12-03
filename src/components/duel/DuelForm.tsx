@@ -154,7 +154,7 @@ export function DuelForm() {
         type="submit"
         disabled={busy}
         aria-busy={busy}
-        className="rounded-full bg-accent px-5 py-3 font-semibold text-accent-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-70"
+        className="rounded-sm bg-ink hover:bg-accent px-5 py-3 font-semibold text-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-70"
       >
         {busy ? "Sealing…" : "Create duel link"}
       </button>
@@ -201,7 +201,7 @@ function DuelLink({
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <button
           type="button"
-          className="flex-1 rounded-full bg-accent px-5 py-3 font-semibold text-accent-ink"
+          className="flex-1 rounded-sm bg-ink hover:bg-accent px-5 py-3 font-semibold text-paper"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(url);
@@ -216,7 +216,7 @@ function DuelLink({
         {canShare && (
           <button
             type="button"
-            className="flex-1 rounded-full px-5 py-3 font-medium ring-1 ring-line hover:ring-ink"
+            className="flex-1 rounded-sm px-5 py-3 font-medium ring-1 ring-line hover:ring-ink"
             onClick={() => navigator.share({ text: message }).catch(() => {})}
           >
             Share…
@@ -225,7 +225,7 @@ function DuelLink({
         <button
           type="button"
           onClick={onAnother}
-          className="flex-1 rounded-full px-5 py-3 font-medium ring-1 ring-line hover:ring-ink"
+          className="flex-1 rounded-sm px-5 py-3 font-medium ring-1 ring-line hover:ring-ink"
         >
           Make another
         </button>

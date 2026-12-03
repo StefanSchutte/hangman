@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ClockIcon } from "@/components/icons";
 
 const MINUTE = 60_000;
 
@@ -64,11 +65,12 @@ export function Countdown({
   const label = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   return (
     <span
-      className={`rounded-full px-3 py-1 font-mono tabular-nums ring-1 ${urgent ? "bg-bad-soft text-bad ring-bad" : "bg-card ring-line"}`}
+      className={`rounded-sm px-3 py-1 font-mono tabular-nums ring-1 ${urgent ? "bg-bad-soft text-bad ring-bad" : "bg-card ring-line"}`}
       role="timer"
       aria-label={`${seconds} seconds left`}
     >
-      ⏱ {label}
+      <ClockIcon className="-mt-0.5 mr-1 inline" />
+      {label}
     </span>
   );
 }

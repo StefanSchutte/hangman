@@ -16,8 +16,8 @@ const SOURCE_INFO: Record<(typeof WORD_SOURCES)[number], { label: string; hint: 
 
 const THEME_LABEL: Record<(typeof THEMES)[number], string> = {
   system: "Match device",
-  light: "Paper",
-  dark: "Chalkboard",
+  light: "Day print",
+  dark: "Night print",
 };
 
 const KEYBOARD_LABEL: Record<(typeof KEYBOARD_LAYOUTS)[number], string> = {
@@ -134,7 +134,7 @@ export function SettingsForm() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link
           href="/play"
-          className="rounded-full bg-accent px-6 py-3 text-center font-semibold text-accent-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="rounded-sm bg-ink hover:bg-accent px-6 py-3 text-center font-semibold text-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           Play with these settings
         </Link>
@@ -144,7 +144,7 @@ export function SettingsForm() {
             resetSettings();
             setSaved("Settings reset to defaults.");
           }}
-          className="rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink"
+          className="rounded-sm px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink"
         >
           Reset to defaults
         </button>
@@ -159,9 +159,7 @@ export function SettingsForm() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-5" aria-label={title}>
-      <h2 className="border-b border-line pb-2 text-sm font-medium uppercase tracking-[0.2em] text-muted">
-        {title}
-      </h2>
+      <h2 className="border-b border-line pb-2 smallcaps text-muted">{title}</h2>
       {children}
     </section>
   );

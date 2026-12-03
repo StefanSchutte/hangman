@@ -42,7 +42,7 @@ More: [stats](docs/screenshots/stats-mobile-light.png) ·
   - **Survival**: words get harder with every win (Easy → Expert); one loss ends the run
   - **Daily**: one word for everyone each UTC day, one attempt, spoiler-free emoji share
   - **Duel**: pick a word for a friend; it travels AES-256-GCM-encrypted inside the link
-- **Settings page**: difficulty, word source, category, theme (device/paper/chalkboard),
+- **Settings page**: difficulty, word source, category, theme (device / day print / night print),
   keyboard layout (QWERTY or A–Z), reduce motion, sound effects, vibration. Saved locally and
   applied before first paint, so there is no theme flash
 - **AI hints that escalate**: category, then an AI-written clue, then an example sentence with

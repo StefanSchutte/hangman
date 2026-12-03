@@ -47,7 +47,7 @@ export function Leaderboard() {
       <div
         role="tablist"
         aria-label="Leaderboards"
-        className="grid grid-cols-3 gap-1 rounded-full bg-card p-1 ring-1 ring-line"
+        className="grid grid-cols-3 border-b border-line"
       >
         {BOARD_NAMES.map((b) => (
           <button
@@ -59,7 +59,7 @@ export function Leaderboard() {
               setView(null);
               setBoard(b);
             }}
-            className={`rounded-full px-3 py-2 text-sm font-semibold ${board === b ? "bg-accent text-accent-ink" : "text-muted hover:text-ink"}`}
+            className={`-mb-px border-b-2 px-3 py-2.5 text-sm font-semibold ${board === b ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
           >
             {TAB[b].label}
           </button>
@@ -82,14 +82,16 @@ export function Leaderboard() {
               Nobody here yet. Be the first!
             </p>
           ) : (
-            <ol className="mt-3 flex flex-col gap-1.5">
+            <ol className="mt-2 border-t-2 border-rule">
               {view.entries.map((e) => (
                 <li
                   key={`${e.rank}-${e.nickname}`}
-                  className={`grid grid-cols-[2.5rem_1fr_auto] items-center gap-3 rounded-xl px-4 py-2.5 ring-1 ${e.isMe ? "bg-good-soft ring-good" : "bg-card ring-line"}`}
+                  className={`grid grid-cols-[2.5rem_1fr_auto] items-baseline gap-3 border-b border-line px-2 py-3 ${e.isMe ? "bg-card" : ""}`}
                 >
-                  <span className="font-mono text-muted">
-                    {e.rank <= 3 ? ["🥇", "🥈", "🥉"][e.rank - 1] : `#${e.rank}`}
+                  <span
+                    className={`font-display text-2xl ${e.rank <= 3 ? "text-accent" : "text-muted"}`}
+                  >
+                    {e.rank}
                   </span>
                   <span className="truncate">
                     <span className="font-medium">{e.nickname}</span>

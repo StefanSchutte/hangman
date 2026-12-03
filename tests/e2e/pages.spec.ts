@@ -30,7 +30,7 @@ test.describe("pages", () => {
 
   test("settings persist across reloads and apply the theme", async ({ page }) => {
     await page.goto("/settings");
-    await page.getByText("Chalkboard", { exact: true }).click();
+    await page.getByText("Night print", { exact: true }).click();
     await page.getByText("A to Z", { exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.reload();

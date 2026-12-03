@@ -66,12 +66,12 @@ export function Keyboard({
                 aria-label={`${letter}${hit ? ", in the word" : miss ? ", not in the word" : waiting ? ", checking" : ""}`}
                 className={[
                   waiting ? "animate-pulse" : "",
-                  "relative h-12 min-w-0 max-w-12 flex-1 rounded-lg text-lg font-semibold transition-[transform,background-color]",
+                  "relative h-12 min-w-0 max-w-12 flex-1 rounded-lg font-mono text-lg font-medium transition-[transform,background-color]",
                   "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-14 sm:text-xl",
                   hit
-                    ? "bg-good-soft text-good ring-2 ring-good"
+                    ? "bg-ink text-paper ring-1 ring-ink"
                     : miss
-                      ? "bg-transparent text-muted line-through decoration-2 ring-1 ring-line"
+                      ? "bg-transparent text-bad line-through decoration-2 ring-1 ring-line"
                       : "bg-card text-ink shadow-[0_2px_0_var(--line)] ring-1 ring-line active:translate-y-0.5 enabled:hover:ring-ink",
                   disabled && !used ? "opacity-50" : "",
                 ].join(" ")}

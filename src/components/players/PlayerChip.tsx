@@ -10,7 +10,7 @@ export function PlayerChip() {
   return (
     <Link
       href="/me"
-      className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-card px-2.5 py-1.5 ring-1 ring-line hover:ring-ink sm:px-3"
+      className="flex items-center gap-1.5 whitespace-nowrap rounded-sm bg-card px-2.5 py-1.5 ring-1 ring-line hover:ring-ink sm:px-3"
     >
       <span aria-hidden className={`h-2 w-2 rounded-full ${me?.account ? "bg-good" : "bg-line"}`} />
       {label}

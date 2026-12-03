@@ -9,6 +9,7 @@ import type { MeResponse } from "@/lib/players/types";
 import { useMe } from "@/hooks/useMe";
 import { MissChart } from "./MissChart";
 import { NicknameForm } from "./NicknameForm";
+import { LockIcon, SealIcon } from "@/components/icons";
 
 export function StatsView() {
   const { me, error } = useMe();
@@ -42,12 +43,12 @@ function Loaded({ me }: { me: MeResponse }) {
               {p.level.level + 1}
             </p>
           </div>
-          <span className="rounded-full bg-paper px-3 py-1 text-sm ring-1 ring-line">
+          <span className="rounded-sm bg-paper px-3 py-1 text-sm ring-1 ring-line">
             {p.nickname ?? "No nickname yet"}
           </span>
         </div>
         <div
-          className="mt-3 h-2.5 overflow-hidden rounded-full bg-line"
+          className="mt-3 h-2.5 overflow-hidden rounded-sm bg-line"
           role="progressbar"
           aria-label="Progress to next level"
           aria-valuemin={0}
@@ -55,7 +56,7 @@ function Loaded({ me }: { me: MeResponse }) {
           aria-valuenow={into}
         >
           <div
-            className="h-full rounded-full bg-accent"
+            className="h-full rounded-sm bg-accent"
             style={{ width: `${(into / span) * 100}%` }}
           />
         </div>
@@ -156,9 +157,11 @@ function Loaded({ me }: { me: MeResponse }) {
               key={a.id}
               className={`flex items-start gap-3 rounded-2xl p-4 ring-1 ${a.unlockedAt ? "bg-card ring-line" : "text-muted ring-line"}`}
             >
-              <span aria-hidden className="text-2xl">
-                {a.unlockedAt ? "🏅" : "🔒"}
-              </span>
+              {a.unlockedAt ? (
+                <SealIcon className="shrink-0 text-accent" />
+              ) : (
+                <LockIcon className="shrink-0 text-muted" />
+              )}
               <span>
                 <span className="block font-medium">
                   {a.title}
@@ -225,7 +228,7 @@ function AccountCard({ account }: { account: MeResponse["account"] }) {
             announceMeChanged();
             setBusy(false);
           }}
-          className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink"
+          className="rounded-sm px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink"
         >
           {busy ? "Signing out…" : "Sign out"}
         </button>
@@ -241,13 +244,13 @@ function AccountCard({ account }: { account: MeResponse["account"] }) {
       <div className="mt-3 flex flex-wrap gap-2">
         <Link
           href="/account?mode=sign-up"
-          className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink"
+          className="rounded-sm bg-ink hover:bg-accent px-4 py-2 text-sm font-semibold text-paper"
         >
           Create a free account
         </Link>
         <Link
           href="/account"
-          className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink"
+          className="rounded-sm px-4 py-2 text-sm font-medium ring-1 ring-line hover:ring-ink"
         >
           Sign in
         </Link>

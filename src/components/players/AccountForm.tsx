@@ -29,11 +29,7 @@ export function AccountForm({ initialMode }: { initialMode: Mode }) {
 
   return (
     <div className="mt-8">
-      <div
-        role="tablist"
-        aria-label="Account"
-        className="grid grid-cols-2 gap-1 rounded-full bg-card p-1 ring-1 ring-line"
-      >
+      <div role="tablist" aria-label="Account" className="grid grid-cols-2 border-b border-line">
         {(["sign-in", "sign-up"] as const).map((m) => (
           <button
             key={m}
@@ -44,7 +40,7 @@ export function AccountForm({ initialMode }: { initialMode: Mode }) {
               setMode(m);
               setError(null);
             }}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ${mode === m ? "bg-accent text-accent-ink" : "text-muted hover:text-ink"}`}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ${mode === m ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
           >
             {m === "sign-in" ? "Sign in" : "Create account"}
           </button>
@@ -158,7 +154,7 @@ export function AccountForm({ initialMode }: { initialMode: Mode }) {
           type="submit"
           disabled={busy}
           aria-busy={busy}
-          className="rounded-full bg-accent px-5 py-3 font-semibold text-accent-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-70"
+          className="rounded-sm bg-ink hover:bg-accent px-5 py-3 font-semibold text-paper focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-70"
         >
           {busy ? "One moment…" : signUp ? "Create account" : "Sign in"}
         </button>

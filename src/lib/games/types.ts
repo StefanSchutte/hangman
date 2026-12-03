@@ -5,6 +5,7 @@
 import type { Difficulty, GuessOutcome, PublicGameView, ScoreBreakdown } from "@/lib/engine";
 import type { CefrLevel } from "@/lib/words/difficulty";
 import type { Category, WordSource } from "@/lib/words/types";
+import type { ProgressSummary } from "@/lib/players/types";
 import type { GameMode } from "./modes";
 
 export interface GameSettings {
@@ -100,11 +101,14 @@ export interface ExplainResponse {
 export interface MoveResponse {
   game: GameDTO;
   outcome: GuessOutcome;
+  /** XP and achievements, on the move that finished the game. */
+  progress?: ProgressSummary | null;
 }
 
 export interface HintResponse {
   game: GameDTO;
   hint: Hint | null;
+  progress?: ProgressSummary | null;
 }
 
 export type ApiErrorCode =

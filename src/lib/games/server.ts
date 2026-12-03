@@ -9,11 +9,19 @@ import {
   createWordHelpService,
   type WordHelpService,
 } from "@/lib/ai/service";
+import { PlayerService } from "@/lib/players/service";
+import {
+  MemoryProfileStore,
+  RedisProfileStore,
+  type ProfileRedis,
+  type ProfileStore,
+} from "@/lib/players/store";
 import { getWordBank } from "@/lib/words/bank";
 import { getDefinition, getWordService } from "@/lib/words/server";
 import { MemoryRateLimiter, RATE_RULES, type RateLimiter, type RateRule } from "./rate-limit";
 import { openDuel, pickDailyWord } from "./secrets";
-import { GameError, GameService } from "./service";
+import { dailyDate } from "./modes";
+import { GameError, GameService, finishedSummary } from "./service";
 import { MemoryGameStore, RedisGameStore, type GameStore } from "./store";
 
 type RuleName = keyof typeof RATE_RULES;
@@ -23,6 +31,8 @@ interface GameRuntime {
   store: GameStore;
   limits: Record<RuleName, RateLimiter>;
   help: WordHelpService;
+  /** Stats, XP, achievements and leaderboards. */
+  players: PlayerService;
   /** Keys the daily word and seals duel links; null when unsafe to run them (see below). */
   secret: string | null;
 }
@@ -111,6 +121,10 @@ function createRuntime(): GameRuntime {
   if (ai.length === 0) {
     console.info("[ai] No GEMINI_API_KEY or GROQ_API_KEY: hints use the dictionary.");
   }
+  const profiles: ProfileStore = redis
+    ? new RedisProfileStore(redis as unknown as ProfileRedis)
+    : new MemoryProfileStore();
+  const players = new PlayerService({ store: profiles, today: () => dailyDate(Date.now()) });
   const service = new GameService({
     store,
     words: getWordService(),
@@ -118,8 +132,9 @@ function createRuntime(): GameRuntime {
       secret ? pickDailyWord(getWordBank().entries, date, secret) : unavailable(),
     openDuel: (token) => (secret ? openDuel(token, secret) : unavailable()),
     help: (ctx) => help.getHelp(ctx),
+    onFinish: (game, profileId) => players.record(profileId, finishedSummary(game)),
   });
-  return { store, limits, secret, service, help };
+  return { store, limits, secret, service, help, players };
 }
 
 // Kept on globalThis so dev hot-reloads don't wipe in-memory games.

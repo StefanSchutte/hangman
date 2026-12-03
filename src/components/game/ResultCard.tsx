@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { ScoreBreakdown } from "@/lib/engine";
 import { shareResult, shareText } from "@/lib/games/share";
 import type { GameDTO } from "@/lib/games/types";
+import type { ProgressSummary } from "@/lib/players/types";
 import { NextDailyIn } from "./Countdown";
 import { WordDefinition } from "./WordDefinition";
 import { WordExplanation } from "./WordExplanation";
@@ -23,6 +24,7 @@ const secondary =
 
 export function ResultCard({
   game,
+  progress,
   onNext,
   loading,
   nextRef,
@@ -31,6 +33,7 @@ export function ResultCard({
   onNext: () => void;
   loading: boolean;
   nextRef: React.RefObject<HTMLButtonElement | null>;
+  progress?: ProgressSummary | null;
 }) {
   const { view, result, survival, daily, duel } = game;
   const won = view.status === "won";
@@ -86,6 +89,8 @@ export function ResultCard({
           )}
         </p>
       )}
+
+      {progress && <ProgressBanner progress={progress} />}
 
       <WordExplanation gameId={game.id} word={result.word} />
       <WordDefinition word={result.word} />
@@ -190,5 +195,44 @@ function ShareButton({
         </label>
       )}
     </>
+  );
+}
+
+/** XP, level-ups and achievements from the game that just ended. */
+function ProgressBanner({ progress }: { progress: ProgressSummary }) {
+  const { xpGained, level, leveledUp, unlocked } = progress;
+
+  return (
+    <div
+      className="mt-3 rounded-xl bg-card px-4 py-3 text-left text-sm ring-1 ring-line"
+      role="status"
+    >
+      <p className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          {xpGained > 0 ? (
+            <strong className="font-mono">+{xpGained} XP</strong>
+          ) : (
+            <span className="text-muted">No XP for duels or repeat dailies</span>
+          )}
+          {leveledUp && <span className="ml-2">🎉 Level {level.level}!</span>}
+        </span>
+        <Link
+          href="/me"
+          className="text-muted underline decoration-line underline-offset-4 hover:text-ink"
+        >
+          Your stats
+        </Link>
+      </p>
+      {unlocked.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1">
+          {unlocked.map((a) => (
+            <li key={a.id}>
+              <span aria-hidden>🏅 </span>
+              <strong>{a.title}</strong> <span className="text-muted">· {a.description}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

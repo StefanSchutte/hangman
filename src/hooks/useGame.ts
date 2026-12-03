@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, gamesApi } from "@/lib/games/client";
 import type { GameDTO, Hint, StartRequest } from "@/lib/games/types";
+import type { ProgressSummary } from "@/lib/players/types";
 import type { GuessOutcome } from "@/lib/engine";
 
 /** Something the player should feel or hear (sound, vibration, shake). */
@@ -28,6 +29,8 @@ export interface UseGame {
   deadline: number | null;
   /** A hint request is in flight (AI hints can take a moment). */
   hinting: boolean;
+  /** XP and achievements earned by the game that just ended. */
+  progress: ProgressSummary | null;
   guess: (letter: string) => void;
   solve: (attempt: string) => void;
   hint: () => void;
@@ -140,6 +143,7 @@ export function useGame(request: StartRequest): UseGame {
   const [event, setEvent] = useState<GameEvent | null>(null);
   const [deadline, setDeadline] = useState<number | null>(null);
   const [hinting, setHinting] = useState(false);
+  const [progress, setProgress] = useState<ProgressSummary | null>(null);
 
   // Moves run one at a time, in order, so fast typing never races.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -191,6 +195,7 @@ export function useGame(request: StartRequest): UseGame {
       const fresh = await gamesApi.start(body);
       apply(fresh);
       setPending([]);
+      setProgress(null);
       setAnnouncement(describeStart(fresh));
     } catch (err) {
       setError(toError(err));
@@ -249,7 +254,8 @@ export function useGame(request: StartRequest): UseGame {
         const id = gameRef.current?.id;
         try {
           if (!id || gameRef.current?.view.status !== "playing") return;
-          const { game: next, outcome } = await gamesApi.guess(id, letter);
+          const { game: next, outcome, progress: p } = await gamesApi.guess(id, letter);
+          if (p) setProgress(p);
           apply(next, outcome);
           setError(null);
           setAnnouncement(describeMove(next, outcome, letter));
@@ -269,7 +275,8 @@ export function useGame(request: StartRequest): UseGame {
         const id = gameRef.current?.id;
         if (!id) return;
         try {
-          const { game: next, outcome } = await gamesApi.solve(id, attempt);
+          const { game: next, outcome, progress: p } = await gamesApi.solve(id, attempt);
+          if (p) setProgress(p);
           apply(next, outcome);
           setError(null);
           setAnnouncement(describeMove(next, outcome));
@@ -287,7 +294,8 @@ export function useGame(request: StartRequest): UseGame {
       const id = gameRef.current?.id;
       if (!id) return setHinting(false);
       try {
-        const { game: next, hint: h } = await gamesApi.hint(id);
+        const { game: next, hint: h, progress: p } = await gamesApi.hint(id);
+        if (p) setProgress(p);
         apply(next, h?.kind === "letter" ? "hit" : undefined);
         setError(null);
         setAnnouncement(describeHint(h, next));
@@ -324,6 +332,7 @@ export function useGame(request: StartRequest): UseGame {
     event,
     deadline,
     hinting,
+    progress,
     guess,
     solve,
     hint,

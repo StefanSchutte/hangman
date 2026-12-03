@@ -9,6 +9,7 @@ import {
   json,
   readJson,
 } from "./http";
+import { resolveProfileId } from "@/lib/players/http";
 import { getGameRuntime } from "./server";
 import type { GameService } from "./service";
 
@@ -20,7 +21,7 @@ export async function handleMove<T extends z.ZodType, R>(
   req: NextRequest,
   gameId: string,
   schema: T,
-  run: (service: GameService, playerId: string, body: z.output<T>) => Promise<R>,
+  run: (service: GameService, playerId: string, body: z.output<T>, profileId: string) => Promise<R>,
   options: { ai?: boolean } = {},
 ): Promise<NextResponse> {
   const bad = checkWriteRequest(req);
@@ -38,7 +39,8 @@ export async function handleMove<T extends z.ZodType, R>(
   if (limited) return limited;
 
   try {
-    return json(await run(service, player.id, body.data), player);
+    const profileId = await resolveProfileId(req, player.id);
+    return json(await run(service, player.id, body.data, profileId), player);
   } catch (err) {
     return handleError(err);
   }

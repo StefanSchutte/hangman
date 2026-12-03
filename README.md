@@ -7,8 +7,8 @@ resilient live word sources, an accessible UI, and CI on every push.
 **▶ Play it live: [hangman-brown-mu.vercel.app](https://hangman-brown-mu.vercel.app)**
 (deployed on Vercel; every push to `main` ships automatically)
 
-> Status: **phases 1–6 done** (scaffold, engine, UI, word system, server-authoritative games,
-> settings and game modes, AI hints). See [Roadmap](#roadmap).
+> Status: **phases 1–7 done** (scaffold, engine, UI, word system, server-authoritative games,
+> settings and game modes, AI hints, stats and optional accounts). See [Roadmap](#roadmap).
 
 ## Features (today)
 
@@ -27,6 +27,11 @@ resilient live word sources, an accessible UI, and CI on every push.
   dictionary when no AI is available. Answers are cached per word, so each word costs at most
   one AI call, and hints are filtered so they can never spell out the word
 - **"Teach me this word"** after each round: a short AI explanation for learners
+- **Progression without sign-up**: stats, XP and levels, 12 achievements, and leaderboards
+  (today's daily, all-time XP, best survival run) for everyone. Guests pick a nickname to rank;
+  no account is ever required
+- **Optional accounts** (email + password) carry progress across devices; signing in merges
+  everything earned as a guest
 - Four difficulty levels (Easy → Expert) with different lives, scoring and hint rules
 - ~8,400-word bank graded by CEFR level (A1–C2) and real-world frequency, in 16 categories
 - Optional **live words** from Datamuse (and Wordnik with a key), graded with the same model
@@ -56,6 +61,11 @@ src/
     prompt.ts       Shared prompt, JSON extraction, maskTarget() so hints never leak the word
     service.ts      Fallback chain with breakers and timeouts, per-word cache (Redis),
                     single-flight, shared daily AI budget
+  lib/players/
+    progress.ts     Pure rules: stats, XP/levels, achievements, merging a guest into an account
+    store.ts        Profiles (Redis JSON + compare-and-set) and leaderboards (sorted sets)
+    service.ts      Records finished games, nicknames, leaderboards, guest → account merge
+  lib/auth/         Better Auth (email + password): Postgres in prod, memory locally
   lib/resilience/   CircuitBreaker, withTimeout
   lib/games/
     service.ts      GameService: start (all modes)/guess/solve/hint, ownership, toDTO()
@@ -96,17 +106,22 @@ Why a committed dataset instead of a database or a live API per round: see
 All endpoints use an anonymous `hm_pid` HttpOnly cookie, accept and return JSON, and are
 rate-limited. A game is only visible to the player who started it. See
 [ADR 0002](docs/adr/0002-server-authoritative-games.md) and, for the modes,
-[ADR 0003](docs/adr/0003-game-modes.md). AI hints: [ADR 0004](docs/adr/0004-ai-hints.md).
+[ADR 0003](docs/adr/0003-game-modes.md). AI hints: [ADR 0004](docs/adr/0004-ai-hints.md). Optional accounts: [ADR 0005](docs/adr/0005-optional-accounts.md).
 
-| Method & path                 | Body                                    | Returns             |
-| ----------------------------- | --------------------------------------- | ------------------- |
-| `POST /api/games`             | `{ mode, ... }` (see below)             | `GameDTO` (201)     |
-| `GET /api/games/:id`          | –                                       | `GameDTO`           |
-| `POST /api/games/:id/guess`   | `{ letter }`                            | `{ game, outcome }` |
-| `POST /api/games/:id/solve`   | `{ attempt }` (wrong costs 2 lives)     | `{ game, outcome }` |
-| `POST /api/games/:id/hint`    | `{}` (category, clue, example, letters) | `{ game, hint }`    |
-| `POST /api/games/:id/explain` | `{}` (only once the round is over)      | `{ help }`          |
-| `POST /api/duels`             | `{ word, difficulty?, clue?, from? }`   | `{ token, path }`   |
+| Method & path                 | Body                                    | Returns                |
+| ----------------------------- | --------------------------------------- | ---------------------- |
+| `POST /api/games`             | `{ mode, ... }` (see below)             | `GameDTO` (201)        |
+| `GET /api/games/:id`          | –                                       | `GameDTO`              |
+| `POST /api/games/:id/guess`   | `{ letter }`                            | `{ game, outcome }`    |
+| `POST /api/games/:id/solve`   | `{ attempt }` (wrong costs 2 lives)     | `{ game, outcome }`    |
+| `POST /api/games/:id/hint`    | `{}` (category, clue, example, letters) | `{ game, hint }`       |
+| `POST /api/games/:id/explain` | `{}` (only once the round is over)      | `{ help }`             |
+| `GET /api/me`                 | –                                       | your profile + account |
+| `POST /api/me`                | `{ nickname }`                          | profile                |
+| `POST /api/me/merge`          | `{}` (after sign-in)                    | profile                |
+| `GET /api/leaderboard`        | `?board=daily                           | xp                     | survival` | top 20 + your rank |
+| `/api/auth/*`                 | Better Auth (sign-up, sign-in, …)       |                        |
+| `POST /api/duels`             | `{ word, difficulty?, clue?, from? }`   | `{ token, path }`      |
 
 Start bodies by mode (a body without `mode` is `classic`):
 
@@ -133,26 +148,28 @@ npm run dev          # http://localhost:3000
 Environment variables (see `.env.example`). Locally they are all optional; without Redis the
 app uses an in-memory store.
 
-| Variable                                              | Purpose                                        |
-| ----------------------------------------------------- | ---------------------------------------------- |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Game storage + rate limits (production)        |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN`               | Same, as named by Vercel's Upstash integration |
-| `WORDNIK_API_KEY`                                     | Adds Wordnik to the live word-source chain     |
-| `GAME_SECRET`                                         | Keys the daily word and duel links (32+ chars) |
-| `GEMINI_API_KEY`                                      | AI hints via Google AI Studio (free tier)      |
-| `GROQ_API_KEY`                                        | Fallback AI provider (free tier)               |
-| `GEMINI_MODEL` / `GROQ_MODEL`                         | Override the default models                    |
-| `AI_DAILY_BUDGET`                                     | New AI generations per day (default 200)       |
+| Variable                                              | Purpose                                                  |
+| ----------------------------------------------------- | -------------------------------------------------------- |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Game storage + rate limits (production)                  |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN`               | Same, as named by Vercel's Upstash integration           |
+| `WORDNIK_API_KEY`                                     | Adds Wordnik to the live word-source chain               |
+| `GAME_SECRET`                                         | Keys the daily word and duel links (32+ chars)           |
+| `GEMINI_API_KEY`                                      | AI hints via Google AI Studio (free tier)                |
+| `GROQ_API_KEY`                                        | Fallback AI provider (free tier)                         |
+| `GEMINI_MODEL` / `GROQ_MODEL`                         | Override the default models                              |
+| `AI_DAILY_BUDGET`                                     | New AI generations per day (default 200)                 |
+| `DATABASE_URL`                                        | Postgres for accounts (set by Vercel's Neon integration) |
 
-| Script                  | What it does                                           |
-| ----------------------- | ------------------------------------------------------ |
-| `npm run test`          | Unit tests                                             |
-| `npm run test:coverage` | Unit tests with coverage gates                         |
-| `npm run typecheck`     | Route types + `tsc --noEmit`                           |
-| `npm run lint`          | ESLint                                                 |
-| `npm run format`        | Prettier                                               |
-| `npm run build`         | Production build                                       |
-| `npm run words:build`   | Rebuild `src/data/word-bank.json` (needs network once) |
+| Script                  | What it does                                                |
+| ----------------------- | ----------------------------------------------------------- |
+| `npm run test`          | Unit tests                                                  |
+| `npm run test:coverage` | Unit tests with coverage gates                              |
+| `npm run typecheck`     | Route types + `tsc --noEmit`                                |
+| `npm run lint`          | ESLint                                                      |
+| `npm run format`        | Prettier                                                    |
+| `npm run build`         | Production build                                            |
+| `npm run words:build`   | Rebuild `src/data/word-bank.json` (needs network once)      |
+| `npm run auth:migrate`  | Create/update the account tables (runs in the Vercel build) |
 
 ## Roadmap
 
@@ -164,7 +181,7 @@ app uses an in-memory store.
    rate limits, CSRF checks, security headers
 5. ✅ Settings page and modes: Daily Challenge, Survival, Timed, Duel link
 6. ✅ AI hints (Gemini free tier, Groq fallback, dictionary stand-in) cached per word
-7. Accounts (Auth.js, Neon Postgres), stats, XP, leaderboards
+7. ✅ Stats, XP, achievements, leaderboards, optional email accounts (Better Auth, Neon)
 8. PWA, Lighthouse/a11y audit, Playwright e2e, docs
 
 ## Credits

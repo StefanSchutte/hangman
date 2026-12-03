@@ -159,7 +159,13 @@ export function Game({ request }: { request: StartRequest }) {
             {!over && game && <HintList hints={game.hints} />}
 
             {over && game ? (
-              <ResultCard game={game} onNext={g.next} loading={g.busy} nextRef={nextRef} />
+              <ResultCard
+                game={game}
+                progress={g.progress}
+                onNext={g.next}
+                loading={g.busy}
+                nextRef={nextRef}
+              />
             ) : (
               <>
                 <Keyboard

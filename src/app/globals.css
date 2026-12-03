@@ -11,6 +11,7 @@
   --muted: #6b6256;
   --line: #d9cfbe;
   --accent: #b4410c;
+  --chart: #b4410c;
   --accent-ink: #ffffff;
   --good: #166534;
   --good-soft: #dcfce7;
@@ -27,6 +28,7 @@
     --muted: #9aa3ad;
     --line: #2f3742;
     --accent: #fb923c;
+    --chart: #e2621b;
     --accent-ink: #1b1208;
     --good: #4ade80;
     --good-soft: #12321f;
@@ -43,6 +45,7 @@
   --muted: #9aa3ad;
   --line: #2f3742;
   --accent: #fb923c;
+  --chart: #e2621b;
   --accent-ink: #1b1208;
   --good: #4ade80;
   --good-soft: #12321f;
@@ -57,6 +60,7 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-accent: var(--accent);
+  --color-chart: var(--chart);
   --color-accent-ink: var(--accent-ink);
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);

@@ -11,6 +11,9 @@ import {
   type GuessOutcome,
 } from "@/lib/engine";
 import { BLANK, type HelpContext, type WordHelp } from "@/lib/ai/types";
+import { guestProfileId } from "@/lib/players/service";
+import type { FinishedGame } from "@/lib/players/progress";
+import type { ProgressSummary } from "@/lib/players/types";
 import type { WordService } from "@/lib/words/service";
 import type { WordEntry } from "@/lib/words/types";
 import {
@@ -54,6 +57,11 @@ export interface GameServiceDeps {
   openDuel: (token: string) => Duel | null;
   /** AI (or dictionary) clues and explanations; without it hints go straight to letters. */
   help?: (ctx: HelpContext) => Promise<WordHelp | null>;
+  /**
+   * Called once when a game ends (exactly one request sees the playing -> over transition,
+   * thanks to compare-and-set). Records stats/XP for the given profile.
+   */
+  onFinish?: (game: StoredGame, profileId: string) => Promise<ProgressSummary | null>;
   now?: () => number;
   newId?: () => string;
 }
@@ -104,6 +112,7 @@ export class GameService {
   private readonly dailyWord: GameServiceDeps["dailyWord"];
   private readonly openDuel: GameServiceDeps["openDuel"];
   private readonly help: GameServiceDeps["help"];
+  private readonly onFinish: GameServiceDeps["onFinish"];
   private readonly now: () => number;
   private readonly newId: () => string;
 
@@ -113,6 +122,7 @@ export class GameService {
     this.dailyWord = deps.dailyWord;
     this.openDuel = deps.openDuel;
     this.help = deps.help;
+    this.onFinish = deps.onFinish;
     this.now = deps.now ?? Date.now;
     this.newId = deps.newId ?? (() => crypto.randomUUID());
   }
@@ -142,12 +152,17 @@ export class GameService {
     return toDTO(game, this.now());
   }
 
-  async get(playerId: string, gameId: string): Promise<GameDTO> {
-    const game = await this.refresh(await this.owned(playerId, gameId));
+  async get(playerId: string, gameId: string, profileId?: string): Promise<GameDTO> {
+    const game = await this.refresh(await this.owned(playerId, gameId), profileId);
     return toDTO(game, this.now());
   }
 
-  async guess(playerId: string, gameId: string, letter: string): Promise<MoveResponse> {
+  async guess(
+    playerId: string,
+    gameId: string,
+    letter: string,
+    profileId?: string,
+  ): Promise<MoveResponse> {
     await this.owned(playerId, gameId);
     let outcome: GuessOutcome = "invalid";
     const result = await mutateGame(this.store, gameId, (g) => {
@@ -156,10 +171,16 @@ export class GameService {
       return r.state === g.state ? null : { ...g, state: r.state };
     });
     if (!result) throw notFound();
-    return { game: toDTO(result.after, this.now()), outcome };
+    const progress = await this.finished(result, playerId, profileId);
+    return { game: toDTO(result.after, this.now()), outcome, progress };
   }
 
-  async solve(playerId: string, gameId: string, attempt: string): Promise<MoveResponse> {
+  async solve(
+    playerId: string,
+    gameId: string,
+    attempt: string,
+    profileId?: string,
+  ): Promise<MoveResponse> {
     await this.owned(playerId, gameId);
     let outcome: GuessOutcome = "invalid";
     const result = await mutateGame(this.store, gameId, (g) => {
@@ -168,7 +189,8 @@ export class GameService {
       return r.state === g.state ? null : { ...g, state: r.state };
     });
     if (!result) throw notFound();
-    return { game: toDTO(result.after, this.now()), outcome };
+    const progress = await this.finished(result, playerId, profileId);
+    return { game: toDTO(result.after, this.now()), outcome, progress };
   }
 
   /**
@@ -177,7 +199,7 @@ export class GameService {
    * hint. Clue and example come from AI, or the dictionary when AI is unavailable; if
    * neither has anything, that step is skipped for a letter.
    */
-  async hint(playerId: string, gameId: string): Promise<HintResponse> {
+  async hint(playerId: string, gameId: string, profileId?: string): Promise<HintResponse> {
     const game = await this.owned(playerId, gameId);
     // The (possibly slow) AI call happens before the write, never inside it.
     const stage = nextHintStage(game);
@@ -217,12 +239,13 @@ export class GameService {
       return { ...g, state: guessLetter(state, missing, now).state };
     });
     if (!result) throw notFound();
-    return { game: toDTO(result.after, this.now()), hint };
+    const progress = await this.finished(result, playerId, profileId);
+    return { game: toDTO(result.after, this.now()), hint, progress };
   }
 
   /** "Teach me this word": only once the round is over, since it uses the word freely. */
-  async explain(playerId: string, gameId: string): Promise<ExplainResponse> {
-    const game = await this.refresh(await this.owned(playerId, gameId));
+  async explain(playerId: string, gameId: string, profileId?: string): Promise<ExplainResponse> {
+    const game = await this.refresh(await this.owned(playerId, gameId), profileId);
     if (getStatus(game.state) === "playing") {
       throw new GameError("bad_request", "Finish the round first");
     }
@@ -410,13 +433,31 @@ export class GameService {
   }
 
   /** Persists a timeout that happened while nobody was making moves. */
-  private async refresh(game: StoredGame): Promise<StoredGame> {
+  private async refresh(game: StoredGame, profileId?: string): Promise<StoredGame> {
     if (expireIfDue(game.state, this.now()) === game.state) return game;
     const result = await mutateGame(this.store, game.id, (g) => {
       const state = expireIfDue(g.state, this.now());
       return state === g.state ? null : { ...g, state };
     });
+    if (result) await this.finished(result, game.playerId, profileId);
     return result?.after ?? game;
+  }
+
+  /** Records a game that this request just finished. Never fails the move itself. */
+  private async finished(
+    result: { before: StoredGame; after: StoredGame },
+    playerId: string,
+    profileId?: string,
+  ): Promise<ProgressSummary | null> {
+    const ended =
+      getStatus(result.before.state) === "playing" && getStatus(result.after.state) !== "playing";
+    if (!ended || !this.onFinish) return null;
+    try {
+      return await this.onFinish(result.after, profileId ?? guestProfileId(playerId));
+    } catch (err) {
+      console.error("[games] could not record progress", err);
+      return null;
+    }
   }
 
   /** Games are private to the player who started them; others get a plain 404. */
@@ -435,6 +476,28 @@ function nextHintStage(game: StoredGame): HintStage {
   if (!kinds.has("clue")) return "clue";
   if (!kinds.has("example")) return "example";
   return "letter";
+}
+
+/** What the progress system needs from a finished game. */
+export function finishedSummary(game: StoredGame): FinishedGame {
+  const { state } = game;
+  const won = getStatus(state) === "won";
+  const finishedAt = state.finishedAt ?? state.startedAt;
+  const wrong = state.guessed.filter((l) => !state.word.includes(l));
+  return {
+    mode: game.settings.mode,
+    difficulty: game.settings.difficulty,
+    won,
+    score: scoreGame(state).total,
+    word: state.word,
+    wrongLetters: wrong,
+    misses: wrong.length + state.failedSolves,
+    hintsUsed: state.hintsUsed,
+    durationMs: Math.max(0, finishedAt - state.startedAt),
+    timeLeftMs: won && state.deadline != null ? Math.max(0, state.deadline - finishedAt) : null,
+    survivalStreak: game.meta?.run ? game.meta.run.streak + (won ? 1 : 0) : null,
+    dailyDate: game.meta?.daily?.date ?? null,
+  };
 }
 
 function notFound() {
